@@ -1,9 +1,19 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+import java.io.FileInputStream
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// release 签名信息从 keystore.properties 读（已 gitignore，不入库）。
+// CI 上由 workflow 用 Secrets 生成该文件；本机沿用固定路径。
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { keystoreProps.load(it) }
 }
 
 android {
@@ -21,10 +31,20 @@ android {
 
     signingConfigs {
         create("vanta") {
-            storeFile = file("/root/workspace/work/vanta.keystore")
-            storePassword = "vanta123"
-            keyAlias = "vanta"
-            keyPassword = "vanta123"
+            // 优先用 keystore.properties（CI 生成）；没有就退回本机固定路径。
+            val ksPath = keystoreProps.getProperty("storeFile")
+                ?: System.getenv("VG_KEYSTORE")
+                ?: "/root/workspace/work/vanta.keystore"
+            val ks = file(ksPath)
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = keystoreProps.getProperty("storePassword")
+                    ?: System.getenv("VG_STORE_PASSWORD") ?: "vanta123"
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                    ?: System.getenv("VG_KEY_ALIAS") ?: "vanta"
+                keyPassword = keystoreProps.getProperty("keyPassword")
+                    ?: System.getenv("VG_KEY_PASSWORD") ?: "vanta123"
+            }
         }
     }
 

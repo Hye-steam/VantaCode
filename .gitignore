@@ -1,10 +1,12 @@
-.gradle/
+# 签名密钥不入库（CI 由 Secrets 还原，本机放仓库根目录也不提交）
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# 构建产物
 build/
+.gradle/
 local.properties
-*.iml
-.idea/
-.kotlin/
-captures/
 *.apk
-aigw.jar
-test/*.log
+*.aab
