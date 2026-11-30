@@ -175,7 +175,7 @@ compose.desktop {
             // 安装时显示许可证接受对话框（GPL 分发必须）：LICENSE 全文。
             licenseFile.set(rootProject.file("LICENSE"))
             packageName = "VantaCode"
-            packageVersion = "1.5.2"
+            packageVersion = "1.5.3"
             description = "VantaCode — AI coding agent for desktop (GPL-3.0)"
             copyright = "GPL-3.0. Contains code from AiCode (https://github.com/jieapi/AiCode)."
             vendor = "VantaCode"
@@ -242,6 +242,33 @@ val fatRuntimeImage = tasks.register("fatRuntimeImage") {
 // 让所有会用到临时镜像的打包任务在 fatRuntimeImage 之后执行（createRuntimeImage 先产出默认镜像，我们再覆盖）。
 tasks.matching { it.name.contains("unpackDefaultComposeDesktopJvmApplicationResources", ignoreCase = true) }.configureEach {
     dependsOn(fatRuntimeImage)
+}
+
+// 中文安装向导：用 Inno Setup 打包 .exe（替代 Compose 的 packageExe）。
+// jpackage 不向 Exe 步骤传 --resource-dir，WiX 向导语言改不成中文；
+// Inno Setup 自带简体中文向导（ChineseSimplified.isl 随仓库自带）。
+// 依赖 createDistributable 产出的 app image；CI 需先装 Inno Setup
+//（choco install innosetup），ISCC.exe 在 PATH。
+// 产物与原来同名同目录：build/compose/binaries/main/exe/VantaCode-<版本>.exe。
+val packageExeZh = tasks.register<Exec>("packageExeZh") {
+    dependsOn("createDistributable")
+    group = "distribution"
+    description = "使用 Inno Setup 打包中文安装向导的 .exe（替代 packageExe）"
+    val issFile = layout.projectDirectory.file("installer/vantacode.iss")
+    val exeOutDir = layout.buildDirectory.dir("compose/binaries/main/exe")
+    inputs.file(issFile)
+    inputs.dir(layout.buildDirectory.dir("compose/binaries/main/app"))
+    inputs.file(layout.projectDirectory.file("icons/icon.ico"))
+    outputs.dir(exeOutDir)
+    doFirst {
+        exeOutDir.get().asFile.mkdirs()
+    }
+    commandLine(
+        "ISCC.exe",
+        "/Q",
+        "/DAppVersion=1.5.3",
+        issFile.asFile.absolutePath,
+    )
 }
 
 // 开发期 gradlew run 也继承 JCEF/OSR 所需的模块开放参数（打包时上面 jvmArgs 已含）。
