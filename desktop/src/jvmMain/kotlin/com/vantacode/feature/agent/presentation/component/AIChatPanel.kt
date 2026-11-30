@@ -243,6 +243,22 @@ private fun AgentUIMessage.isGroupableTool(): Boolean =
 /** 分组标识：取组内首条消息 id，保证一批工具调用在追加过程中 item key 稳定（不会重建导致视口跳动）。 */
 private fun toolGroupKey(first: AgentUIMessage): String = "toolgroup:${first.id}"
 
+/** 剪贴板图片转 BufferedImage（已是 BufferedImage 时直接返回；尺寸无效时抛错，调用方给失败提示）。 */
+private fun toBufferedImage(image: java.awt.Image): java.awt.image.BufferedImage {
+    if (image is java.awt.image.BufferedImage) return image
+    val width = image.getWidth(null)
+    val height = image.getHeight(null)
+    if (width <= 0 || height <= 0) error("clipboard image not loaded")
+    val buffered = java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+    val graphics = buffered.createGraphics()
+    try {
+        graphics.drawImage(image, 0, 0, null)
+    } finally {
+        graphics.dispose()
+    }
+    return buffered
+}
+
 /**
  * 该助手消息是否会渲染出「气泡下方的元信息行」——即能不能承接那排「复制 / 更多」按钮。
  *
@@ -1033,6 +1049,38 @@ fun AIChatPanel(
         pendingAttachments = pendingAttachments.filterIndexed { i, _ -> i != index }
     }
 
+    /** 上传主流程（handlePickedAttachments 抽出来的可复用体）：复制进工作区附件目录并挂 pending。 */
+    suspend fun uploadPickedFiles(files: List<java.io.File>, images: Boolean) {
+        val selected = selectedAttachments(files, pendingAttachments.size)
+        var successCount = 0
+        val failures = mutableListOf<String>()
+        uploadingCount = selected.size
+        try {
+            selected.forEach { file ->
+                runCatching {
+                    copyFileToWorkspace(context, file, viewModel.fileAccess, includeImageData = images)
+                }.onSuccess { uploaded ->
+                    pendingAttachments = pendingAttachments + uploaded.toPendingAttachment()
+                    successCount += 1
+                }.onFailure { error ->
+                    failures += (error.message ?: uploadFallbackError(context))
+                }
+            }
+        } finally {
+            uploadingCount = 0
+        }
+        // 结果提示：全失败展示首个错误；有文件被上限截断或上传失败时用 partial 文案；全成功用 success 文案。
+        val skipped = files.size - selected.size
+        when {
+            successCount == 0 && failures.isNotEmpty() ->
+                PlatformToast.show(failures.first(), true)
+            skipped > 0 || failures.isNotEmpty() ->
+                PlatformToast.show(partialUploadMessage(context, successCount), true)
+            else ->
+                PlatformToast.show(uploadSuccessMessage(context, successCount))
+        }
+    }
+
     fun handlePickedAttachments(files: List<java.io.File>, images: Boolean) {
         if (files.isEmpty()) return
         if (projectRoot.isBlank()) {
@@ -1043,36 +1091,54 @@ fun AIChatPanel(
             PlatformToast.show(maxAttachmentMessage(context, MAX_PENDING_ATTACHMENTS))
             return
         }
-        val selected = selectedAttachments(files, pendingAttachments.size)
+        scope.launch { uploadPickedFiles(files, images) }
+    }
+
+    /** 剪贴板里的图片（无文件路径）：先写临时 PNG，走图片上传流程，传完删临时文件。 */
+    fun handlePastedImage(image: java.awt.Image) {
         scope.launch {
-            var successCount = 0
-            val failures = mutableListOf<String>()
-            uploadingCount = selected.size
-            try {
-                selected.forEach { file ->
-                    runCatching {
-                        copyFileToWorkspace(context, file, viewModel.fileAccess, includeImageData = images)
-                    }.onSuccess { uploaded ->
-                        pendingAttachments = pendingAttachments + uploaded.toPendingAttachment()
-                        successCount += 1
-                    }.onFailure { error ->
-                        failures += (error.message ?: uploadFallbackError(context))
-                    }
-                }
-            } finally {
-                uploadingCount = 0
+            val tmp = runCatching {
+                val buffered = toBufferedImage(image)
+                val file = java.io.File.createTempFile("pasted-image-", ".png")
+                javax.imageio.ImageIO.write(buffered, "png", file)
+                file
+            }.getOrNull()
+            if (tmp == null) {
+                PlatformToast.show(uploadFallbackError(context), true)
+                return@launch
             }
-            // 结果提示：全失败展示首个错误；有文件被上限截断或上传失败时用 partial 文案；全成功用 success 文案。
-            val skipped = files.size - selected.size
-            when {
-                successCount == 0 && failures.isNotEmpty() ->
-                    PlatformToast.show(failures.first(), true)
-                skipped > 0 || failures.isNotEmpty() ->
-                    PlatformToast.show(partialUploadMessage(context, successCount), true)
-                else ->
-                    PlatformToast.show(uploadSuccessMessage(context, successCount))
+            try {
+                uploadPickedFiles(listOf(tmp), images = true)
+            } finally {
+                tmp.delete()
             }
         }
+    }
+
+    /** 拖入对话框的文件（文件/图片/视频）：按扩展名把图片和其他文件分流，各走一次上传。 */
+    fun handleDroppedFiles(files: List<java.io.File>) {
+        if (files.isEmpty()) return
+        val (images, others) = files.partition { isImageFile(it) }
+        if (images.isNotEmpty()) handlePickedAttachments(images, images = true)
+        if (others.isNotEmpty()) handlePickedAttachments(others, images = false)
+    }
+
+    /**
+     * 输入框 Ctrl+V：剪贴板里有文件（资源管理器复制的文件/图片/视频）或图片（截图、复制的图片）
+     * 时接管并返回 true；只有文字时返回 false，TextField 走默认文本粘贴。
+     */
+    fun handlePasteFromClipboard(): Boolean {
+        AppClipboard.getFiles()?.let { files ->
+            if (files.isNotEmpty()) {
+                handleDroppedFiles(files)
+                return true
+            }
+        }
+        AppClipboard.getImage()?.let { image ->
+            handlePastedImage(image)
+            return true
+        }
+        return false
     }
 
     fun pickUploadImages() {
@@ -1812,6 +1878,8 @@ fun AIChatPanel(
                 onUploadImage = ::pickUploadImages,
                 onUploadVideo = ::pickUploadVideos,
                 onUploadPackage = ::pickUploadPackages,
+                onDropFiles = ::handleDroppedFiles,
+                onPasteFromClipboard = ::handlePasteFromClipboard,
                 slashCommands = slashCommands,
                 fileMentionState = fileMentionState,
                 onFileMentionOpen = viewModel::requestFileMention,

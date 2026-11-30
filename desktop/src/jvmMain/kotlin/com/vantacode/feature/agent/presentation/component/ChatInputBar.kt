@@ -9,9 +9,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,9 +49,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -136,6 +144,8 @@ import compose.icons.feathericons.Shield
 import kotlinx.coroutines.launch
 import com.vantacode.core.ui.Strings
 import com.vantacode.core.platform.AppClipboard
+import java.io.File
+import java.net.URI
 
 /** 输入框区域蒙版高度：盖住圆角容器，滚动内容滑入时被渐变遮罩；随键盘（IME）上移。 */
 private val INPUT_BAR_MASK_HEIGHT = 110.dp
@@ -168,6 +178,7 @@ private fun Modifier.enterToSend(enabled: Boolean, onSend: () -> Unit): Modifier
     }
 
 @Composable
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 internal fun ChatInputBar(
     value: String,
     onValueChange: (String) -> Unit,
@@ -197,6 +208,10 @@ internal fun ChatInputBar(
     onUploadImage: () -> Unit,
     onUploadVideo: () -> Unit,
     onUploadPackage: () -> Unit,
+    /** 外部文件拖入输入区（文件/图片/视频都支持）：由宿主按扩展名分流进附件。 */
+    onDropFiles: (List<File>) -> Unit = {},
+    /** 输入框 Ctrl+V：剪贴板里有文件/图片时由宿主接管并返回 true；只有文字时返回 false 走默认粘贴。 */
+    onPasteFromClipboard: () -> Boolean = { false },
     slashCommands: List<SlashCommand> = emptyList(),
     fileMentionState: FileMentionState = FileMentionState.Idle,
     onFileMentionOpen: () -> Unit = {},
@@ -230,6 +245,34 @@ internal fun ChatInputBar(
     val canSend = hasContent
     var showAttachmentSheet by remember { mutableStateOf(false) }
     var showFullScreenInput by remember { mutableStateOf(false) }
+    // 外部拖拽悬停：文件拖到输入区上方时输入框描边变主色，提示可以松手。
+    var isDragHovering by remember { mutableStateOf(false) }
+    val currentOnDropFiles by rememberUpdatedState(onDropFiles)
+    val dropTarget = remember {
+        object : DragAndDropTarget {
+            override fun onStarted(event: DragAndDropEvent) {
+                isDragHovering = true
+            }
+
+            override fun onEnded(event: DragAndDropEvent) {
+                isDragHovering = false
+            }
+
+            override fun onDrop(event: DragAndDropEvent): Boolean {
+                isDragHovering = false
+                val dragData = event.dragData()
+                if (dragData !is DragData.FilesList) return false
+                // readFiles() 返回的是 file:/… 形式的 URI 字符串（空格编码为 %20），不能直接 new File()，
+                // 需先转 URI 再转 File，否则 Windows 下会得到 "file:/C:/…" 这种非法路径。
+                val files = dragData.readFiles().map { raw ->
+                    runCatching { File(URI.create(raw)) }.getOrElse { File(raw) }
+                }
+                if (files.isEmpty()) return false
+                currentOnDropFiles(files)
+                return true
+            }
+        }
+    }
     // TextField 的 String 重载在整串替换时会保留旧 selection 下标（点快捷命令补全时光标会停在中间），
     // 这里自持 TextFieldValue：外部改值时把光标移到末尾。
     var inputFieldValue by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -331,6 +374,11 @@ internal fun ChatInputBar(
                     .padding(horizontal = Spacing.lg)
                     .padding(bottom = Spacing.md)
                     .padding(bottom = imeInset)
+                    // 外部文件拖入输入区即加为附件（文件/图片/视频）。
+                    .dragAndDropTarget(
+                        shouldStartDragAndDrop = { true },
+                        target = dropTarget
+                    )
             ) {
             if (filteredCommands.isNotEmpty()) {
                 Surface(
@@ -503,8 +551,9 @@ internal fun ChatInputBar(
                     .clip(RoundedCornerShape(Radius.lg))
                     .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.98f))
                     .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant,
+                        if (isDragHovering) 2.dp else 1.dp,
+                        if (isDragHovering) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outlineVariant,
                         RoundedCornerShape(Radius.lg)
                     )
                     .padding(horizontal = Spacing.sm, vertical = Spacing.xs)
@@ -528,6 +577,14 @@ internal fun ChatInputBar(
                             .weight(1f)
                             .heightIn(min = INPUT_FIELD_MIN_HEIGHT, max = INPUT_FIELD_MAX_HEIGHT)
                             .onSizeChanged { inputFieldWidthPx = it.width }
+                            // Ctrl+V 粘贴：剪贴板里有文件/图片时由宿主接管（返回 true 消费事件，
+                            // TextField 不再粘文字）；只有文字时返回 false，走默认文本粘贴。
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                if (event.key != Key.V) return@onPreviewKeyEvent false
+                                if (!event.isCtrlPressed && !event.isMetaPressed) return@onPreviewKeyEvent false
+                                onPasteFromClipboard()
+                            }
                             .enterToSend(enabled = enterToSend, onSend = onSend),
                         placeholder = {
                             Text(

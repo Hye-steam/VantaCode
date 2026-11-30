@@ -37,6 +37,9 @@ internal data class PendingUploadAttachment(
 internal val PendingUploadAttachment.isImage: Boolean
     get() = image != null
 
+/** 拖入/粘贴时按扩展名判断是否为图片（与选择图片的过滤后缀一致）。 */
+internal fun isImageFile(file: File): Boolean = imageMimeTypeOf(file.name) != null
+
 private fun List<PendingUploadAttachment>.toAttachmentText(context: DesktopContext): String {
     if (isEmpty()) return ""
     return buildString {
