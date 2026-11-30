@@ -29,6 +29,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # 必须完整历史：versionCode 由 `git rev-list --count HEAD` 得出，
+          # 默认的 fetch-depth: 1 浅克隆会只返回 1，打出来的包 versionCode 反而更小，
+          # 装上去就是「降级」被系统拒绝。
+          fetch-depth: 0
 
       # 只构建 armsolo（arm64）一个变体：本项目唯一的发布目标。
       # 上游的 android-release.yml 会编 universal/armsolo/x86solo 三个，对本项目是纯浪费。
