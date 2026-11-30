@@ -8,7 +8,7 @@
 
 | 产品 | 最新版 | 下载 | 发布日期 | 大小 |
 |---|---|---|---|---|
-| VantaCode 桌面版（Windows x64） | 1.5.2 | [VantaCode-1.5.2.exe](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/desktop-v1.5.2/VantaCode-1.5.2.exe) | 2026-11-28 | 402.8 MiB（422,412,800 字节），SHA-256 `1236F385AA813A66992FA278D5BFF331A34D918359DDA44350EECF7FB2823643` |
+| VantaCode 桌面版（Windows x64） | 1.5.3 | [VantaCode-1.5.3.exe](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/desktop-v1.5.3/VantaCode-1.5.3.exe) | 2026-11-30 | 388.5 MiB（407,417,197 字节），SHA-256 `FE54B7F0996CF7884646518F1343DA4787FE813E8099882C5F2350AF239DBF9D` |
 | VantaCode 安卓版 | v5.9.7 | [VantaCode-5.9.7.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.7/VantaCode-5.9.7.apk) | 2026-11-27 | 34.8 MiB（36,502,781 字节） |
 | VantaGate 安卓版 | 2.17 | [VantaGate-2.17.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-v2.17/VantaGate-2.17.apk) | 2026-11-25 | 23.0 MiB（24,135,688 字节） |
 | VantaGate 桌面版（Windows x64） | v2.17.0 | [VantaGate-2.17.0-win64.zip](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-desktop-v2.17.0/VantaGate-2.17.0-win64.zip) | 2026-11-27 | 302.1 MiB（316,731,566 字节） |
