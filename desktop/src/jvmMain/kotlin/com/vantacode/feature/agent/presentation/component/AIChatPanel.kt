@@ -90,6 +90,7 @@ import com.vantacode.feature.settings.domain.model.ProviderDashboardState
 import com.vantacode.feature.settings.domain.model.modelMetadataKey
 import com.vantacode.feature.workspace.domain.WorkspacePathMapper
 import com.vantacode.feature.workspace.presentation.WorkspaceViewModel
+import com.vantacode.feature.workspace.presentation.component.NewSessionWorkspacePicker
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.ArrowDown
 import java.io.File
@@ -758,6 +759,8 @@ fun AIChatPanel(
     var pendingAttachments by remember { mutableStateOf<List<PendingUploadAttachment>>(emptyList()) }
     var uploadingCount by remember { mutableStateOf(0) }
     var messageForMenu by remember { mutableStateOf<AgentUIMessage?>(null) }
+    // 新建会话时选工作区：点顶栏 + 号先弹工作区选择面板，选中后在该工作区新建会话。
+    var showNewSessionWorkspacePicker by remember { mutableStateOf(false) }
     var editingMessage by remember { mutableStateOf<AgentUIMessage?>(null) }
     var queuedEditing by remember { mutableStateOf<QueuedRequest?>(null) }
     val listState = rememberLazyListState()
@@ -1550,7 +1553,11 @@ fun AIChatPanel(
                     keyboardController?.hide()
                     onOpenDrawer()
                 },
-                onNewChat = { viewModel.newSession() },
+                onNewChat = {
+                    // 有工作区时先弹选择面板；没有（理论上不会，App 恒传）则直接在当前工作区新建。
+                    if (workspaceViewModel != null) showNewSessionWorkspacePicker = true
+                    else viewModel.newSession()
+                },
                 onNavigateToTerminal = onNavigateToTerminal,
                 onNavigateToGit = onNavigateToGit,
                 onNavigateToTeams = onNavigateToTeams,
@@ -1965,6 +1972,19 @@ fun AIChatPanel(
         // Dialog 是独立 window、不占父布局尺寸，挂在 Scaffold 之后即可覆盖整屏 ——
         // 平板双栏下不会只盖住聊天列，也不会被 MainActivity 画在最上层的全局背景水印压住。
         ImageViewerHost(state = imageViewerState, load = chatImageLoad)
+
+        // 新建会话选工作区（顶栏 + 号入口）：复用工作区选择面板，
+        // 点工作区即在该工作区新建会话；“新建内部工作区”/“添加外部工作区”也在面板里。
+        if (workspaceViewModel != null) {
+            NewSessionWorkspacePicker(
+                visible = showNewSessionWorkspacePicker,
+                onDismiss = { showNewSessionWorkspacePicker = false },
+                viewModel = workspaceViewModel,
+                hasRunningSessions = { viewModel.hasRunningSessionsInCurrentWorkspace() },
+                onSwitchConfirmed = { viewModel.stopAllAndCloseTerminal() },
+                onWorkspaceSelected = { ws -> viewModel.newSessionInWorkspace(ws.path) }
+            )
+        }
     }
 }
 

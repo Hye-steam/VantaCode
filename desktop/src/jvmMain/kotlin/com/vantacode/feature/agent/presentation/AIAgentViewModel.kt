@@ -2404,9 +2404,21 @@ class AIAgentViewModel @Inject constructor(
     }
 
     /** 新建会话；工作区里已有空会话时直接切过去复用（当前会话为空则优先），避免堆积空会话。 */
-    fun newSession() = viewModelScope.launch {
+    fun newSession() = viewModelScope.launch { newSessionInternal() }
+
+    /**
+     * 在指定工作区新建会话（新建会话时选工作区入口用）。
+     * 先同步切到该工作区，再按 newSession() 的复用规则创建/复用空会话。
+     */
+    fun newSessionInWorkspace(workspacePath: String) = viewModelScope.launch {
+        if (workspacePath.isBlank()) return@launch
+        setWorkspace(workspacePath)
+        newSessionInternal()
+    }
+
+    private suspend fun newSessionInternal() {
         val ws = _currentWorkspace.value
-        if (ws.isBlank()) return@launch
+        if (ws.isBlank()) return
         val curId = _currentSessionId.value
         val reusableId = if (curId != null && sessionUseCase.isSessionEmpty(curId)) {
             curId
@@ -2416,7 +2428,7 @@ class AIAgentViewModel @Inject constructor(
         if (reusableId != null) {
             setAgentState(reusableId, AgentUIState.Idle)
             _currentSessionId.value = reusableId
-            return@launch
+            return
         }
         // 新会话时异步重连未连接的 MCP server，让 manageMcp 新增的配置真正生效；
         // 不阻塞会话创建——MCP 环境未就绪/超时时不能卡住「新建会话」。
