@@ -266,7 +266,7 @@ val packageExeZh = tasks.register<Exec>("packageExeZh") {
     commandLine(
         "ISCC.exe",
         "/Q",
-        "/DAppVersion=1.5.3",
+        "/DAppVersion=1.5.4",
         issFile.asFile.absolutePath,
     )
 }
