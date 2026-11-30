@@ -159,6 +159,31 @@ fun WorkspaceIconButton(
 }
 
 /**
+ * 新建会话时选工作区（顶栏 + 号入口）：复用 WorkspaceSelectionHost
+ *（工作区列表 + 新建内部工作区 + 添加外部文件夹），选中后在该工作区新建会话。
+ * 点当前工作区即在当前工作区新建，不停正在跑的会话；切到别的工作区仍按切换流程确认。
+ */
+@Composable
+fun NewSessionWorkspacePicker(
+    visible: Boolean,
+    onDismiss: () -> Unit,
+    viewModel: WorkspaceViewModel,
+    hasRunningSessions: () -> Boolean,
+    onSwitchConfirmed: () -> Unit,
+    onWorkspaceSelected: (Workspace) -> Unit
+) {
+    WorkspaceSelectionHost(
+        visible = visible,
+        onDismiss = onDismiss,
+        viewModel = viewModel,
+        hasRunningSessions = hasRunningSessions,
+        onSwitchConfirmed = onSwitchConfirmed,
+        onWorkspaceSelected = onWorkspaceSelected,
+        title = Strings.chat_new_session
+    )
+}
+
+/**
  * 工作区选择面板 + 切换确认弹窗的公共宿主：Chip 与 IconButton 两个入口共用，
  * 有会话运行时切换需先确认（确认回调由调用方执行停止逻辑）。
  */
@@ -169,7 +194,11 @@ private fun WorkspaceSelectionHost(
     onDismiss: () -> Unit,
     viewModel: WorkspaceViewModel,
     hasRunningSessions: () -> Boolean,
-    onSwitchConfirmed: () -> Unit
+    onSwitchConfirmed: () -> Unit,
+    /** 选中工作区后的额外回调（新建会话入口用：在该工作区新建会话）。 */
+    onWorkspaceSelected: ((Workspace) -> Unit)? = null,
+    /** 面板标题，默认“工作区”。 */
+    title: String = Strings.common_workspace
 ) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     val current by viewModel.current.collectAsStateWithLifecycle()
@@ -183,11 +212,14 @@ private fun WorkspaceSelectionHost(
     var dontShowExternalWarningAgain by remember { mutableStateOf(false) }
 
     fun select(ws: Workspace) {
-        if (hasRunningSessions()) {
+        // 选的就是当前工作区：不算切换，不用停正在跑的会话、不弹确认。
+        val isSwitch = ws.name != current?.name
+        if (isSwitch && hasRunningSessions()) {
             pendingWorkspaceSelect = ws
         } else {
-            onSwitchConfirmed()
+            if (isSwitch) onSwitchConfirmed()
             viewModel.selectWorkspace(ws.name)
+            onWorkspaceSelected?.invoke(ws)
             onDismiss()
         }
     }
@@ -220,6 +252,7 @@ private fun WorkspaceSelectionHost(
 
     if (visible) {
         WorkspaceSheet(
+            title = title,
             workspaces = workspaces,
             current = current,
             isLocalMode = isLocalMode,
@@ -287,6 +320,7 @@ private fun WorkspaceSelectionHost(
                 TextButton(onClick = {
                     onSwitchConfirmed()
                     viewModel.selectWorkspace(ws.name)
+                    onWorkspaceSelected?.invoke(ws)
                     pendingWorkspaceSelect = null
                     onDismiss()
                 }) { Text(Strings.workspace_confirm) }
@@ -301,6 +335,7 @@ private fun WorkspaceSelectionHost(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WorkspaceSheet(
+    title: String = Strings.common_workspace,
     workspaces: List<Workspace>,
     current: Workspace?,
     isLocalMode: Boolean,
@@ -335,7 +370,7 @@ private fun WorkspaceSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = Strings.common_workspace,
+                    text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f)
