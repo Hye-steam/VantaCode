@@ -144,7 +144,13 @@ class PluginRuntimeManager @Inject constructor(
                 timeoutMs = timeoutMs
             )
         } catch (e: PluginProcessException) {
-            if (e.code == "PLUGIN_EXITED" || (e.code == "PLUGIN_TIMEOUT" && !entry.resident)) {
+            // PLUGIN_EXITED：进程已死，清理 entry，下次 invoke 懒重启。
+            // PLUGIN_TIMEOUT + 非常驻：慢 handler 也清理（原有逻辑）。
+            // PLUGIN_WRITE_FAILED：写 stdin 失败/超时，transport 已死（即使常驻也清理，
+            // 否则僵尸 transport 会被反复复用，每次挂满超时——导入后卡死的根因之一）。
+            if (e.code == "PLUGIN_EXITED" || e.code == "PLUGIN_WRITE_FAILED" ||
+                (e.code == "PLUGIN_TIMEOUT" && !entry.resident)
+            ) {
                 synchronized(processes) { processes.remove(entry.key, entry) }
                 entry.transport.close()
             }
