@@ -62,6 +62,8 @@ jobs:
       - name: Build release APK
         run: |
           set -e
+          # 仓库里的 gradlew 没有保留可执行位，checkout 后要补一次
+          chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --no-parallel \
             -Dkotlin.compiler.execution.strategy=in-process
 
