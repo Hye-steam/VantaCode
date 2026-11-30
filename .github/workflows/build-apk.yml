@@ -16,6 +16,10 @@ on:
         type: boolean
         default: false
 
+# 需要写权限：一是发 Release 挂 APK，二是把递增后的 versionCode 回写仓库。
+permissions:
+  contents: write
+
 # 同一 tag 重复触发时取消旧的，避免两个 job 抢着上传同一份 asset。
 concurrency:
   group: build-apk-${{ github.ref }}
@@ -92,6 +96,8 @@ jobs:
         run: chmod +x ./gradlew
 
       # 版本名从 tag 取（v5.9.8 → 5.9.8）；手动触发时用输入的 version。
+      # versionCode 在这里自己算：仓库里 version-code.txt 的值 + 1。
+      # 不用 git rev-list --count（checkout 可能不完整，且与本地发版交替时容易撞号）。
       - name: Resolve version
         id: ver
         run: |
@@ -100,14 +106,19 @@ jobs:
           else
             v="${GITHUB_REF_NAME#v}"
           fi
-          echo "name=$v" >> "$GITHUB_OUTPUT"
-          echo "版本名: $v"
+          prev=$(tr -d '[:space:]' < version-code.txt 2>/dev/null || echo 0)
+          case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
+          code=$((prev + 1))
+          echo "name=$v"   >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "版本名 $v / versionCode $code（旧值 $prev）"
 
       - name: Build release APK
         run: |
           ./gradlew assembleArmsoloRelease --console=plain --stacktrace \
             -PtestBuild=false \
-            -PappVersionNameOverride="${{ steps.ver.outputs.name }}"
+            -PappVersionNameOverride="${{ steps.ver.outputs.name }}" \
+            -PversionCodeOverride="${{ steps.ver.outputs.code }}"
 
       # 包体大小是完整性最快信号：5.9.x 正常在 34-35MB。
       # 掉到 20MB 以下基本就是资源没打进去（历史上丢过 ic_launcher_foreground 和 default_bg.mp4）。
@@ -141,6 +152,27 @@ jobs:
           name: VantaCode-${{ steps.ver.outputs.name }}
           path: dist/*.apk
           retention-days: 30
+
+      # 把本次用到的 versionCode 写回仓库，否则下次构建会算出同一个号，
+      # 导致新包装不上去（系统当降级拒绕）。
+      # 用 [skip ci] 避免回写提交再触发一轮构建。
+      - name: Persist version code
+        if: success()
+        run: |
+          code="${{ steps.ver.outputs.code }}"
+          prev=$(tr -d '[:space:]' < version-code.txt 2>/dev/null || echo 0)
+          case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
+          if [ "$prev" -ge "$code" ]; then
+            echo "仓库里已是 $prev，无需回写"
+            exit 0
+          fi
+          echo "$code" > version-code.txt
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version-code.txt
+          git commit -m "chore: versionCode → $code [skip ci]"
+          # tag 触发时是 detached HEAD，必须显式推到分支，不然 push 会被拒。
+          git push origin HEAD:vantacode-android
 
       # 只有 tag 触发或手动勾选才发 Release。
       - name: Publish release

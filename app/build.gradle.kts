@@ -93,8 +93,14 @@ val versionCodeFile = rootProject.file("version-code.txt")
 val persistedVersionCode = versionCodeFile
     .takeIf { it.isFile }
     ?.readText()?.trim()?.toIntOrNull() ?: 0
-val resolvedVersionCode = maxOf(gitCommitCount(), persistedVersionCode + 1)
 
+// versionCode 优先级：显式传入 > 自动推算。
+//
+// CI 传入 -PversionCodeOverride：发版前由 workflow 算出「仓库值 + 1」并直接指定，
+// 不依赖 git 历史深度，也不会因浅克隆算出 1。
+// 本地不传，走 maxOf(提交数, 文件值 + 1)：历史被重写时靠文件兜底保证不减。
+val versionCodeOverride = (findProperty("versionCodeOverride") as String?)?.trim()?.toIntOrNull()
+val resolvedVersionCode = versionCodeOverride ?: maxOf(gitCommitCount(), persistedVersionCode + 1)
 // 测试版/正式版开关：默认测试版（com.vantacode.test，与自用版共存）；
 // 出正式包传 -PtestBuild=false（脚本见 build-release.sh）。
 val testBuild = (findProperty("testBuild") as String?)?.toBoolean() ?: true
