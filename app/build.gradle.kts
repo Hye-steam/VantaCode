@@ -32,10 +32,12 @@ android {
     signingConfigs {
         create("vanta") {
             // 优先用 keystore.properties（CI 生成）；没有就退回本机固定路径。
-            val ksPath = keystoreProps.getProperty("storeFile")
+            // 其中的路径相对仓库根目录：file() 在 app 模块里解析会变成 app/xxx，
+            // 所以这里按 rootProject 解析。
+            val rawPath = keystoreProps.getProperty("storeFile")
                 ?: System.getenv("VG_KEYSTORE")
                 ?: "/root/workspace/work/vanta.keystore"
-            val ks = file(ksPath)
+            val ks = rootProject.file(rawPath)
             if (ks.exists()) {
                 storeFile = ks
                 storePassword = keystoreProps.getProperty("storePassword")
