@@ -259,7 +259,7 @@ internal fun ChatInputBar(
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 isDragHovering = false
-                val dragData = event.dragData
+                val dragData = event.dragData()
                 if (dragData !is DragData.FilesList) return false
                 // readFiles() 返回的是 file:/… 形式的 URI 字符串（空格编码为 %20），不能直接 new File()，
                 // 需先转 URI 再转 File，否则 Windows 下会得到 "file:/C:/…" 这种非法路径。
