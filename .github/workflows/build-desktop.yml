@@ -2,7 +2,7 @@ name: Build VantaCode Desktop
 
 on:
   push:
-    branches: [main, desktop/plugin-compat-phase2]
+    branches: [main, desktop/plugin-compat-phase2, desktop/fix-153]
   pull_request:
     branches: [main]
 
@@ -15,10 +15,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Install Inno Setup
+        run: choco install innosetup -y
       - name: Compile and test desktop
         run: .\gradlew.bat :desktop:compileKotlinJvm :desktop:jvmTest --stacktrace
-      - name: Package .exe
-        run: .\gradlew.bat :desktop:packageExe --stacktrace
+      - name: Package .exe (Inno Setup, Chinese wizard)
+        run: .\gradlew.bat :desktop:packageExeZh --stacktrace
       - name: Upload .exe artifact
         uses: actions/upload-artifact@v4
         with:
