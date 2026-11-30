@@ -159,34 +159,40 @@ jobs:
           retention-days: 30
 
       # 把本次用到的 versionCode 写回仓库，否则下次构建会算出同一个号，
-      # 导致新包装不上去（系统当降级拒绕）。
-      # 用 [skip ci] 避免回写提交再触发一轮构建。
+      # 新包装不上去（系统当降级拒绕）。
+      # 用 gh api 直接改远端文件，不依赖工作区状态与 detached HEAD 的 push 行为。
       - name: Persist version code
         if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CODE: ${{ steps.ver.outputs.code }}
         run: |
           set -uo pipefail
-          code="${{ steps.ver.outputs.code }}"
-          prev=$(tr -d '[:space:]' < version-code.txt 2>/dev/null || echo 0)
-          case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
-          echo "诊断: code=[$code] prev=[$prev] pwd=$(pwd)"
-          if [ -z "$code" ] || [ "$code" -le 0 ] 2>/dev/null; then
-            echo "::error::未能取得 versionCode（code=$code），version 步骤输出丢失"
+          echo "本次 versionCode=$CODE"
+          if [ -z "$CODE" ]; then
+            echo "::error::versionCode 输出为空"
             exit 1
           fi
-          if [ "$prev" -ge "$code" ]; then
-            echo "仓库里已是 $prev，无需回写"
+
+          # 取远端当前文件与 sha（分支上最新值，不是本地副本）
+          resp=$(gh api "repos/${{ github.repository }}/contents/version-code.txt?ref=vantacode-android")
+          sha=$(echo "$resp" | jq -r '.sha')
+          prev=$(echo "$resp" | jq -r '.content' | base64 -d | tr -d '[:space:]')
+          case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
+          echo "远端当前值: $prev"
+
+          if [ "$prev" -ge "$CODE" ]; then
+            echo "远端已是 $prev，无需回写"
             exit 0
           fi
-          echo "$code" > version-code.txt
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version-code.txt
-          git commit -m "chore: versionCode → $code [skip ci]"
-          if ! git push origin HEAD:vantacode-android; then
-            echo "::error::versionCode 回写失败，下一个 tag 会撞号。请检查 token 权限。"
+          body=$(printf '%s' "$CODE" | base64 -w0)
+          if ! gh api -X PUT "repos/${{ github.repository }}/contents/version-code.txt" \
+               -f message="chore: versionCode → $CODE [skip ci]" \
+               -f content="$body" -f sha="$sha" -f branch=vantacode-android > /dev/null; then
+            echo "::error::versionCode 回写失败，下一个 tag 会撞号"
             exit 1
           fi
-          echo "已回写 versionCode=$code"
+          echo "已回写 versionCode=$CODE"
 
       # 只有 tag 触发或手动勾选才发 Release。
       - name: Publish release
@@ -197,5 +203,11 @@ jobs:
           name: VantaCode ${{ steps.ver.outputs.name }}
           draft: false
           generate_release_notes: true
+          body: |
+            versionCode：${{ steps.ver.outputs.code }}
+
+            ---
+
+            ${{ github.event.head_commit.message }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
