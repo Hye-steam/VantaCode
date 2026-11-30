@@ -9,7 +9,12 @@ cd "$(dirname "$0")"
 export JAVA_HOME=${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk}
 export ANDROID_HOME=${ANDROID_HOME:-/root/android/sdk}
 
+# aarch64 容器要用本机 SDK 的 aapt2（Maven 那份是 x86_64）。
+# 不写进 gradle.properties，否则 x86_64 的 CI runner 会因路径不存在而构建失败。
+AAPT2="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+
 sh ./gradlew assembleArmsoloRelease --console=plain \
+    ${AAPT2:+-Pandroid.aapt2FromMavenOverride="$AAPT2"} \
     -Dkotlin.compiler.execution.strategy=in-process \
     -Dorg.gradle.jvmargs=-Xmx3g "$@"
 

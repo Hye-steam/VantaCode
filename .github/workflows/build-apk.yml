@@ -1,0 +1,140 @@
+name: Build APK
+
+# 只在打 tag 或手动触发时构建，避免每次 push 都跑一遍。
+# tag 形如 v5.9.8 → 自动建 Release 并挂上 APK。
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本名（如 5.9.8），仅手动触发时需要'
+        required: false
+      release:
+        description: '构建后发布到 Release'
+        type: boolean
+        default: false
+
+# 同一 tag 重复触发时取消旧的，避免两个 job 抢着上传同一份 asset。
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 只构建 armsolo（arm64）一个变体：本项目唯一的发布目标。
+      # 上游的 android-release.yml 会编 universal/armsolo/x86solo 三个，对本项目是纯浪费。
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      # 恢复签名密钥。jks 是二进制，直接放 secret 会被换行破坏，故用 base64。
+      # 缺 secret 时跳过而不是失败：fork 本仓库的人没有这些 secret，
+      # 让他们也能构建出 unsigned 包用于自测。
+      - name: Restore keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.VANTACODE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::VANTACODE_KEYSTORE_BASE64 未配置，将产出 unsigned 包"
+            exit 0
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > app/vantacode.jks
+          echo "keystore restored ($(stat -c%s app/vantacode.jks) bytes)"
+
+      - name: Generate keystore.properties
+        env:
+          STORE_PASSWORD: ${{ secrets.VANTACODE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.VANTACODE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.VANTACODE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$STORE_PASSWORD" ]; then
+            echo "::warning::签名密码未配置，跳过 keystore.properties"
+            exit 0
+          fi
+          cat > app/keystore.properties <<EOF
+          storeFile=vantacode.jks
+          storePassword=$STORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+          echo "keystore.properties generated"
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+
+      # 版本名从 tag 取（v5.9.8 → 5.9.8）；手动触发时用输入的 version。
+      - name: Resolve version
+        id: ver
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
+            v="${{ inputs.version }}"
+          else
+            v="${GITHUB_REF_NAME#v}"
+          fi
+          echo "name=$v" >> "$GITHUB_OUTPUT"
+          echo "版本名: $v"
+
+      - name: Build release APK
+        run: |
+          ./gradlew assembleArmsoloRelease --console=plain --stacktrace \
+            -PtestBuild=false \
+            -PappVersionNameOverride="${{ steps.ver.outputs.name }}"
+
+      # 包体大小是完整性最快信号：5.9.x 正常在 34-35MB。
+      # 掉到 20MB 以下基本就是资源没打进去（历史上丢过 ic_launcher_foreground 和 default_bg.mp4）。
+      - name: Verify APK
+        run: |
+          APK=app/build/outputs/apk/armsolo/release/app-armsolo-release.apk
+          if [ ! -f "$APK" ]; then
+            echo "::error::找不到 APK: $APK"
+            exit 1
+          fi
+          SIZE_MB=$(( $(stat -c%s "$APK") / 1024 / 1024 ))
+          echo "APK: ${SIZE_MB}MB"
+          if [ "$SIZE_MB" -lt 25 ]; then
+            echo "::error::APK 只有 ${SIZE_MB}MB，明显缺少资源，拒绝发布"
+            exit 1
+          fi
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          aapt2 dump badging "$APK" | head -1
+          apksigner verify --print-certs "$APK" | grep SHA-256 || echo "::warning::未签名"
+
+      - name: Rename and collect
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/armsolo/release/app-armsolo-release.apk \
+             "dist/VantaCode-${{ steps.ver.outputs.name }}.apk"
+          ls -lh dist/
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VantaCode-${{ steps.ver.outputs.name }}
+          path: dist/*.apk
+          retention-days: 30
+
+      # 只有 tag 触发或手动勾选才发 Release。
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.apk
+          name: VantaCode ${{ steps.ver.outputs.name }}
+          draft: false
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

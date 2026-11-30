@@ -100,8 +100,14 @@ val resolvedVersionCode = maxOf(gitCommitCount(), persistedVersionCode + 1)
 val testBuild = (findProperty("testBuild") as String?)?.toBoolean() ?: true
 
 // 测试版版本名带构建时间，装完能一眼看出是哪一次构建。
+// CI 打 tag 时由 -PappVersionNameOverride=<tag去掉v> 传入，避免每次发版都要改源码。
 val buildStamp = SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date())
-val appVersionName = if (testBuild) "5.9.7-test.$buildStamp" else "5.9.7"
+val versionNameOverride = (findProperty("appVersionNameOverride") as String?)?.trim()?.takeIf { it.isNotEmpty() }
+val appVersionName = when {
+    versionNameOverride != null -> versionNameOverride
+    testBuild -> "5.9.7-test.$buildStamp"
+    else -> "5.9.7"
+}
 
 // 构建后把本次用到的 versionCode 落盘，供下次取 max 兜底。
 val persistVersionCode = tasks.register("persistVersionCode") {
