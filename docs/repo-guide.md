@@ -105,11 +105,11 @@
 |---|---|---|---|
 | `vantagate-desktop-v2.17.0` | `db282756` | 2026-11-27 | ✅（= 桌面分支 HEAD） |
 
-## 4. Release 对照表（47 个，按产品分组，不按时间混排）
+## 4. Release 对照表（49 个，按产品分组，不按时间混排）
 
 大小按 MiB 计（1 MiB = 1,048,576 字节）。最新版见 [DOWNLOADS.md](../DOWNLOADS.md)。
 
-### 4.1 VantaCode 桌面版（7 个）
+### 4.1 VantaCode 桌面版（8 个）
 
 | Tag | 发布日期 | 资产 | 大小 |
 |---|---|---|---|
@@ -120,6 +120,7 @@
 | `desktop-v1.5.1` | 2026-11-28 | `VantaCode-1.5.1.exe` | 402.8 MiB |
 | `desktop-v1.5.2` | 2026-11-28 | `VantaCode-1.5.2.exe` | 402.8 MiB |
 | `desktop-v1.5.3` | 2026-11-30 | `VantaCode-1.5.3.exe` | 388.5 MiB，SHA-256 `FE54B7F0996CF7884646518F1343DA4787FE813E8099882C5F2350AF239DBF9D` |
+| `desktop-v1.5.4` | 2026-11-30 |  |  |
 
 ### 4.2 VantaCode 安卓版（25 个）
 
@@ -151,7 +152,7 @@
 | `v5.9.6` | 2026-11-27 | `VantaCode-5.9.6.apk` | 34.8 MiB |
 | `v5.9.7` | 2026-11-27 | `VantaCode-5.9.7.apk` | 34.8 MiB |
 
-### 4.3 VantaGate 安卓版（14 个）
+### 4.3 VantaGate 安卓版（15 个）
 
 | Tag | 发布日期 | 资产 | 大小 |
 |---|---|---|---|
@@ -169,6 +170,7 @@
 | `vantagate-v2.15` | 2026-11-23 | `VantaGate-2.15.apk` | 23.0 MiB |
 | `vantagate-v2.16` | 2026-11-23 | `VantaGate-2.16.apk` | 23.0 MiB |
 | `vantagate-v2.17` | 2026-11-25 | `VantaGate-2.17.apk` | 23.0 MiB |
+| `vantagate-v2.18` | 2026-11-30 | `VantaGate-2.18.apk` | 23.0 MiB |
 
 ### 4.4 VantaGate 桌面版（1 个）
 
