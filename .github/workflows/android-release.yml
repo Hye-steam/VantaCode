@@ -18,6 +18,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # versionName 由 git describe 推导、versionCode 取提交数，
+          # 浅克隆会算错，必须拉完整历史与 tag。
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

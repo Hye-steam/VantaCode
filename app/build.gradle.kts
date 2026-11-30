@@ -16,6 +16,47 @@ if (keystorePropsFile.exists()) {
     keystorePropsFile.inputStream().use { keystoreProps.load(it) }
 }
 
+// 版本号从 git tag 推导，杜绝「tag 与 build.gradle.kts 双向不同步」。
+// tag 形如 vantagate-v2.17 / vantagate-v2.17-rc1。
+// 当前提交不带 tag 时用 git describe 的距离生成 -dev 版本（本地构建常见）。
+val gitDescribeOutput = providers.exec {
+    workingDir = rootProject.projectDir
+    commandLine("git", "describe", "--tags", "--always", "--dirty", "--match", "vantagate-v*")
+    isIgnoreExitValue = true
+}.standardOutput.asText
+
+fun gitVersionName(fallback: String): String = try {
+    val raw = gitDescribeOutput.get().trim().removePrefix("vantagate-v")
+    if (raw.isEmpty()) {
+        fallback
+    } else {
+        // "2.17-3-g1a2b3c4" -> "2.17-dev.3+g1a2b3c4"
+        val m = Regex("""^(\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9.]+)?)-(\d+)-g([0-9a-f]+)(.*)$""")
+            .matchEntire(raw)
+        if (m != null) {
+            val (base, count, hash, dirty) = m.destructured
+            "$base-dev.$count+$hash$dirty"
+        } else {
+            raw
+        }
+    }
+} catch (_: Exception) {
+    fallback
+}
+
+// versionCode 用提交数，随每次提交递增；tag 上的正式构建同样如此。
+val gitCommitCountOutput = providers.exec {
+    workingDir = rootProject.projectDir
+    commandLine("git", "rev-list", "--count", "HEAD")
+    isIgnoreExitValue = true
+}.standardOutput.asText
+
+fun gitCommitCount(): Int = try {
+    gitCommitCountOutput.get().trim().toIntOrNull() ?: 1
+} catch (_: Exception) {
+    1
+}
+
 android {
     namespace = "dev.aigw.app"
     compileSdk = 35
@@ -25,8 +66,11 @@ android {
         applicationId = "dev.aigw.app10"
         minSdk = 26
         targetSdk = 35
-        versionCode = 999999
-        versionName = "2.17"
+        // 显式传入优先（-PversionNameOverride / -PversionCodeOverride），其次从 git 推导。
+        versionCode = (project.findProperty("versionCodeOverride") as String?)?.toIntOrNull()
+            ?: gitCommitCount()
+        versionName = (project.findProperty("versionNameOverride") as String?)
+            ?: gitVersionName("2.17")
     }
 
     signingConfigs {
