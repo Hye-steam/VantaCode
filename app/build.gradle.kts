@@ -21,7 +21,9 @@ if (keystorePropsFile.exists()) {
 // 当前提交不带 tag 时用 git describe 的距离生成 -dev 版本（本地构建常见）。
 val gitDescribeOutput = providers.exec {
     workingDir = rootProject.projectDir
-    commandLine("git", "describe", "--tags", "--always", "--dirty", "--match", "vantagate-v*")
+    // 不加 --dirty：CI 在构建前会写入 keystore.properties 等未跟踪文件，
+    // 那不该影响正式包的版本号。
+    commandLine("git", "describe", "--tags", "--always", "--match", "vantagate-v*")
     isIgnoreExitValue = true
 }.standardOutput.asText
 
