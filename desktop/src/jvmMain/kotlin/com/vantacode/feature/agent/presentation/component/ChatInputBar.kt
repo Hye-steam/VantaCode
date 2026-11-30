@@ -56,6 +56,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draganddrop.DragAndDropEvent
 import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -142,8 +143,8 @@ import compose.icons.feathericons.Shield
 import kotlinx.coroutines.launch
 import com.vantacode.core.ui.Strings
 import com.vantacode.core.platform.AppClipboard
-import java.awt.datatransfer.DataFlavor
 import java.io.File
+import java.net.URI
 
 /** 输入框区域蒙版高度：盖住圆角容器，滚动内容滑入时被渐变遮罩；随键盘（IME）上移。 */
 private val INPUT_BAR_MASK_HEIGHT = 110.dp
@@ -258,13 +259,13 @@ internal fun ChatInputBar(
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 isDragHovering = false
-                val transferable = event.awtTransferable
-                if (!transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) return false
-                @Suppress("UNCHECKED_CAST")
-                val files = runCatching {
-                    (transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>)
-                        ?.filterIsInstance<File>()
-                }.getOrNull().orEmpty()
+                val dragData = event.dragData
+                if (dragData !is DragData.FilesList) return false
+                // readFiles() 返回的是 file:/… 形式的 URI 字符串（空格编码为 %20），不能直接 new File()，
+                // 需先转 URI 再转 File，否则 Windows 下会得到 "file:/C:/…" 这种非法路径。
+                val files = dragData.readFiles().map { raw ->
+                    runCatching { File(URI.create(raw)) }.getOrElse { File(raw) }
+                }
                 if (files.isEmpty()) return false
                 currentOnDropFiles(files)
                 return true

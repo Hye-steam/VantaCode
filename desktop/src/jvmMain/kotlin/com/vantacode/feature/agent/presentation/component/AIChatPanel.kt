@@ -1046,68 +1046,8 @@ fun AIChatPanel(
         pendingAttachments = pendingAttachments.filterIndexed { i, _ -> i != index }
     }
 
-    fun handlePickedAttachments(files: List<java.io.File>, images: Boolean) {
-        if (files.isEmpty()) return
-        if (projectRoot.isBlank()) {
-            PlatformToast.show(emptyWorkspaceMessage(context))
-            return
-        }
-        if (!hasAttachmentSlots(pendingAttachments.size)) {
-            PlatformToast.show(maxAttachmentMessage(context, MAX_PENDING_ATTACHMENTS))
-            return
-        }
-        scope.launch { uploadPickedFiles(files, images) }
-    }
-
-    /** 拖入对话框的文件（文件/图片/视频）：按扩展名把图片和其他文件分流，各走一次上传。 */
-    fun handleDroppedFiles(files: List<java.io.File>) {
-        if (files.isEmpty()) return
-        val (images, others) = files.partition { isImageFile(it) }
-        if (images.isNotEmpty()) handlePickedAttachments(images, images = true)
-        if (others.isNotEmpty()) handlePickedAttachments(others, images = false)
-    }
-
-    /**
-     * 输入框 Ctrl+V：剪贴板里有文件（资源管理器复制的文件/图片/视频）或图片（截图、复制的图片）
-     * 时接管并返回 true；只有文字时返回 false，TextField 走默认文本粘贴。
-     */
-    fun handlePasteFromClipboard(): Boolean {
-        AppClipboard.getFiles()?.let { files ->
-            if (files.isNotEmpty()) {
-                handleDroppedFiles(files)
-                return true
-            }
-        }
-        AppClipboard.getImage()?.let { image ->
-            handlePastedImage(image)
-            return true
-        }
-        return false
-    }
-
-    /** 剪贴板里的图片（无文件路径）：先写临时 PNG，走图片上传流程，传完删临时文件。 */
-    fun handlePastedImage(image: java.awt.Image) {
-        scope.launch {
-            val tmp = runCatching {
-                val buffered = toBufferedImage(image)
-                val file = java.io.File.createTempFile("pasted-image-", ".png")
-                javax.imageio.ImageIO.write(buffered, "png", file)
-                file
-            }.getOrNull()
-            if (tmp == null) {
-                PlatformToast.show(uploadFallbackError(context), true)
-                return@launch
-            }
-            try {
-                uploadPickedFiles(listOf(tmp), images = true)
-            } finally {
-                tmp.delete()
-            }
-        }
-    }
-
     /** 上传主流程（handlePickedAttachments 抽出来的可复用体）：复制进工作区附件目录并挂 pending。 */
-    private suspend fun uploadPickedFiles(files: List<java.io.File>, images: Boolean) {
+    suspend fun uploadPickedFiles(files: List<java.io.File>, images: Boolean) {
         val selected = selectedAttachments(files, pendingAttachments.size)
         var successCount = 0
         val failures = mutableListOf<String>()
@@ -1136,6 +1076,66 @@ fun AIChatPanel(
             else ->
                 PlatformToast.show(uploadSuccessMessage(context, successCount))
         }
+    }
+
+    fun handlePickedAttachments(files: List<java.io.File>, images: Boolean) {
+        if (files.isEmpty()) return
+        if (projectRoot.isBlank()) {
+            PlatformToast.show(emptyWorkspaceMessage(context))
+            return
+        }
+        if (!hasAttachmentSlots(pendingAttachments.size)) {
+            PlatformToast.show(maxAttachmentMessage(context, MAX_PENDING_ATTACHMENTS))
+            return
+        }
+        scope.launch { uploadPickedFiles(files, images) }
+    }
+
+    /** 剪贴板里的图片（无文件路径）：先写临时 PNG，走图片上传流程，传完删临时文件。 */
+    fun handlePastedImage(image: java.awt.Image) {
+        scope.launch {
+            val tmp = runCatching {
+                val buffered = toBufferedImage(image)
+                val file = java.io.File.createTempFile("pasted-image-", ".png")
+                javax.imageio.ImageIO.write(buffered, "png", file)
+                file
+            }.getOrNull()
+            if (tmp == null) {
+                PlatformToast.show(uploadFallbackError(context), true)
+                return@launch
+            }
+            try {
+                uploadPickedFiles(listOf(tmp), images = true)
+            } finally {
+                tmp.delete()
+            }
+        }
+    }
+
+    /** 拖入对话框的文件（文件/图片/视频）：按扩展名把图片和其他文件分流，各走一次上传。 */
+    fun handleDroppedFiles(files: List<java.io.File>) {
+        if (files.isEmpty()) return
+        val (images, others) = files.partition { isImageFile(it) }
+        if (images.isNotEmpty()) handlePickedAttachments(images, images = true)
+        if (others.isNotEmpty()) handlePickedAttachments(others, images = false)
+    }
+
+    /**
+     * 输入框 Ctrl+V：剪贴板里有文件（资源管理器复制的文件/图片/视频）或图片（截图、复制的图片）
+     * 时接管并返回 true；只有文字时返回 false，TextField 走默认文本粘贴。
+     */
+    fun handlePasteFromClipboard(): Boolean {
+        AppClipboard.getFiles()?.let { files ->
+            if (files.isNotEmpty()) {
+                handleDroppedFiles(files)
+                return true
+            }
+        }
+        AppClipboard.getImage()?.let { image ->
+            handlePastedImage(image)
+            return true
+        }
+        return false
     }
 
     fun pickUploadImages() {
