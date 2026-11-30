@@ -71,13 +71,23 @@ class PluginProcessTransport(
         FileLogger.d(TAG, "→ [$pluginId] $method id=$id")
         try {
             try {
-                writeLine(buildJsonObject {
-                    put("jsonrpc", "2.0")
-                    put("id", id)
-                    put("method", method)
-                    put("params", params)
-                })
+                // 写 stdin 也加超时：死进程的管道可能让 flush() 永久阻塞，
+                // 超时只包 await 的话救不了这一步（导入后卡死的根因之一）。
+                val written = withTimeoutOrNull(WRITE_TIMEOUT_MS) {
+                    writeLine(buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("id", id)
+                        put("method", method)
+                        put("params", params)
+                    })
+                    true
+                }
+                if (written == null) {
+                    throw PluginProcessException("PLUGIN_WRITE_FAILED", "[$pluginId] 写入 stdin 超时（${WRITE_TIMEOUT_MS}ms）")
+                }
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: PluginProcessException) {
                 throw e
             } catch (e: Exception) {
                 throw PluginProcessException("PLUGIN_WRITE_FAILED", "[$pluginId] 写入 stdin 失败: ${e.message}")
@@ -107,7 +117,14 @@ class PluginProcessTransport(
     }
 
     private suspend fun ensureStarted() = startMutex.withLock {
-        if (process != null) return@withLock
+        // 进程死后 readLoop 的 finally 会把 process/writer 置空；这里再加 isAlive
+        // 双保险：死进程视为未启动，先清掉旧句柄再起新进程，避免 invoke 写进死 stdin。
+        val cur = process
+        if (cur != null && cur.isAlive) return@withLock
+        if (cur != null) {
+            process = null
+            writer = null
+        }
         if (closed) throw PluginProcessException("PLUGIN_CLOSED", "[$pluginId] 运行时已关闭")
         FileLogger.i(TAG, "[$pluginId] 启动插件进程: $program ${programArgs.joinToString(" ")}")
         val p = try {
@@ -172,6 +189,10 @@ class PluginProcessTransport(
             FileLogger.i(TAG, "[$pluginId] stdout 已结束")
             logExitCode(p)
             failAllPending("插件进程已退出" + exitDiagnostics(p))
+            // 进程已死，复位句柄：否则 ensureStarted() 会把死进程当成活进程，
+            // 后续 invoke 写进死 stdin 而挂起（导入后卡死的根因之一）。
+            process = null
+            writer = null
             onExit()
         }
     }
@@ -344,6 +365,9 @@ class PluginProcessTransport(
     private companion object {
         const val TAG = "PluginProcess"
         const val EXIT_WAIT_MS = 2_000L
+
+        /** 写 stdin 的超时：死进程的管道可能让 flush() 永久阻塞，10 秒没写完即失败。 */
+        const val WRITE_TIMEOUT_MS = 10_000L
 
         /** stdout 单行字节上限；正常 JSON-RPC 结果远小于该值。 */
         const val MAX_STDOUT_LINE_BYTES = 4 * 1024 * 1024
