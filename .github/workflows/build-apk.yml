@@ -115,6 +115,8 @@ jobs:
           echo "name=$v"   >> "$GITHUB_OUTPUT"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "版本名 $v / versionCode $code（旧值 $prev）"
+          echo "GITHUB_OUTPUT 内容:"
+          cat "$GITHUB_OUTPUT"
 
       - name: Build release APK
         run: |
@@ -162,10 +164,15 @@ jobs:
       - name: Persist version code
         if: success()
         run: |
-          set -euo pipefail
+          set -uo pipefail
           code="${{ steps.ver.outputs.code }}"
           prev=$(tr -d '[:space:]' < version-code.txt 2>/dev/null || echo 0)
           case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
+          echo "诊断: code=[$code] prev=[$prev] pwd=$(pwd)"
+          if [ -z "$code" ] || [ "$code" -le 0 ] 2>/dev/null; then
+            echo "::error::未能取得 versionCode（code=$code），version 步骤输出丢失"
+            exit 1
+          fi
           if [ "$prev" -ge "$code" ]; then
             echo "仓库里已是 $prev，无需回写"
             exit 0
@@ -175,8 +182,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version-code.txt
           git commit -m "chore: versionCode → $code [skip ci]"
-          # tag 触发时是 detached HEAD，必须显式推到分支。
-          # 失败就报错，不要静默跳过——否则下个 tag 会算出同一个号，新包装不上去。
           if ! git push origin HEAD:vantacode-android; then
             echo "::error::versionCode 回写失败，下一个 tag 会撞号。请检查 token 权限。"
             exit 1
