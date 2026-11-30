@@ -59,10 +59,15 @@ class ChatGptProvider : Provider, WebCallbackSupport, TokenRefreshSupport,
         private const val CALLBACK_PORT = 1455
         private const val CALLBACK_PATH = "/auth/callback"
 
-        /** 对外模型名 → 上游模型名。 */
+        /**
+         * 对外模型名 → Codex 后端模型名。
+         *
+         * 必须是 Codex 认识的 slug：网页端的 `custom_model_gpt-5` 这类名字
+         * 用 CLI 协议请求时会被拒（model_not_found / not_in_access）。
+         */
         val MODELS = linkedMapOf(
-            "chatgpt-gpt-5.1-codex" to "gpt-5.1-codex",
-            "chatgpt-gpt-5" to "custom_model_gpt-5",
+            "chatgpt-gpt-5.1-codex" to "gpt-5-codex",
+            "chatgpt-gpt-5" to "gpt-5",
         )
 
         /** 登录时暂存的 code_verifier，key 是 state。 */

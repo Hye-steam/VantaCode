@@ -28,6 +28,20 @@ class AiGatewayApp : Application() {
 
     /** muse.ai 页面通道：懒加载，首次生成时才建 WebView。 */
     /**
+     * 优先走 IPv4。
+     *
+     * 部分网络给得出 AAAA 记录但 IPv6 实际不通（VPN 只接管 v4、或运营商没开 v6 转发），
+     * 连接会一直等到超时才回落。设成 v4 优先可以直接跳过这段等待。
+     * 必须在任何网络请求之前设置，运行中改不生效。
+     */
+    private fun preferIpv4() {
+        runCatching {
+            System.setProperty("java.net.preferIPv4Stack", "true")
+            System.setProperty("java.net.preferIPv6Addresses", "false")
+        }
+    }
+
+    /**
      * 媒体落的公共目录。
      *
      * 私有目录 /Android/data/<包名>/ 从 Android 11 起对其他应用完全隔离，
@@ -78,6 +92,7 @@ class AiGatewayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        preferIpv4()
         createNotificationChannel()
         installCrashLogger()
         // 首个启动的免费池初始化：放主线程之前，保证首帧就能看到模型
