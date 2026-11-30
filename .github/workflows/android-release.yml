@@ -64,7 +64,10 @@ jobs:
           set -e
           # 仓库里的 gradlew 没有保留可执行位，checkout 后要补一次
           chmod +x gradlew
+          # gradle.properties 里的 aapt2 覆盖是给 aarch64 容器用的；
+          # runner 是 x86_64，用 -P 清掉它，改回 AGP 自带的那份。
           ./gradlew :app:assembleRelease --no-daemon --no-parallel \
+            -Pandroid.aapt2FromMavenOverride= \
             -Dkotlin.compiler.execution.strategy=in-process
 
       - name: Rename artifact
