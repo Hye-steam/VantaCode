@@ -1,5 +1,7 @@
 package com.vantacode.di
 
+import com.vantacode.feature.plugin.data.LlmPluginTextTranslator
+import com.vantacode.feature.plugin.domain.PluginTextTranslator
 import com.vantacode.feature.settings.domain.repository.AIProviderRepository
 import com.vantacode.feature.settings.data.repository.AIProviderRepositoryImpl
 import com.vantacode.feature.credentials.domain.repository.CredentialRepository
@@ -25,4 +27,10 @@ abstract class RepositoryModule {
     abstract fun bindCredentialRepository(
         fileCredentialRepository: FileCredentialRepository
     ): CredentialRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPluginTextTranslator(
+        impl: LlmPluginTextTranslator
+    ): PluginTextTranslator
 }

@@ -16,6 +16,7 @@ import com.vantacode.feature.plugin.domain.PluginInstallOrigin
 import com.vantacode.feature.plugin.domain.PluginManager
 import com.vantacode.feature.plugin.domain.PluginPreview
 import com.vantacode.feature.plugin.domain.PluginPreviewResult
+import com.vantacode.feature.plugin.domain.PluginTextTranslator
 import com.vantacode.feature.plugin.domain.SemVer
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -81,14 +82,21 @@ data class PluginStoreUiState(
     val downloadProgress: Float? = null,
     /** 已下载字节数；总长未知（镜像多为 chunked）时用它给出「已下载多少」的反馈。 */
     val downloadedBytes: Long? = null,
-    val preview: PluginStorePreview? = null
+    val preview: PluginStorePreview? = null,
+    /** 已翻译的文本，key 为插件 id。只在内存里生效，不写回索引。 */
+    val translations: Map<String, PluginTextTranslator.Result> = emptyMap(),
+    /** 翻译中的已完成条数与总数；null 表示未在翻译。 */
+    val translatingProgress: Pair<Int, Int>? = null,
+    /** 翻译失败提示；成功后清空。 */
+    val translateError: String? = null
 )
 
 @HiltViewModel
 class PluginStoreViewModel @Inject constructor(
     private val client: PluginIndexClient,
     private val sourceRepository: PluginIndexSourceRepository,
-    private val manager: PluginManager
+    private val manager: PluginManager,
+    private val textTranslator: PluginTextTranslator
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PluginStoreUiState())
@@ -135,6 +143,61 @@ class PluginStoreViewModel @Inject constructor(
 
     fun refresh() {
         loadAll(force = true)
+    }
+
+    /**
+     * 把商店里还是英文的插件描述翻成中文。
+     *
+     * 只处理当前语言下取到的文本不含中文的条目；已翻过的跳过，
+     * 所以重复点击不会重复计费。
+     */
+    fun translateToChinese(languageTag: String) {
+        if (_state.value.translatingProgress != null) return
+        val pending = _state.value.items.filter { item ->
+            !_state.value.translations.containsKey(item.plugin.id) &&
+                !hasCjk(item.plugin.description.resolve(languageTag))
+        }
+        if (pending.isEmpty()) {
+            _state.update { it.copy(translateError = null) }
+            return
+        }
+        _state.update { it.copy(translatingProgress = 0 to pending.size, translateError = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                textTranslator.translate(
+                    items = pending.map {
+                        PluginTextTranslator.Item(
+                            id = it.plugin.id,
+                            name = it.plugin.name.resolve(languageTag),
+                            description = it.plugin.description.resolve(languageTag)
+                        )
+                    },
+                    onProgress = { done, total ->
+                        _state.update { it.copy(translatingProgress = done to total) }
+                    }
+                )
+            }.getOrElse { e ->
+                FileLogger.w(TAG, "翻译插件描述失败", e)
+                _state.update {
+                    it.copy(
+                        translatingProgress = null,
+                        translateError = e.message ?: "翻译失败"
+                    )
+                }
+                return@launch
+            }
+            _state.update {
+                it.copy(
+                    translations = it.translations + result,
+                    translatingProgress = null,
+                    translateError = null
+                )
+            }
+        }
+    }
+
+    private fun hasCjk(text: String): Boolean = text.any { ch ->
+        ch.code in 0x4E00..0x9FFF
     }
 
     /** 按来源顺序依次拉取，条目也按来源顺序叠加；单个来源失败时保留它上次的条目。 */

@@ -2426,6 +2426,8 @@
     <string name="plugins_store_sources_remove_failed">删除失败，请重试</string>
     <string name="plugins_store_total">共 %1$d 个插件</string>
     <string name="plugins_store_total_filtered">共 %1$d 个插件，匹配 %2$d 个</string>
+    <string name="plugins_translate_action">翻译为中文</string>
+    <string name="plugins_translate_progress">翻译中 %1$d/%2$d</string>
     <string name="plugins_store_update">更新</string>
     <string name="plugins_store_version_latest">最新版</string>
     <string name="plugins_tab_config">插件配置</string>

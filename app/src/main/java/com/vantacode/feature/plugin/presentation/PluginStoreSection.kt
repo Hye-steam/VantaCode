@@ -1,6 +1,7 @@
 package com.vantacode.feature.plugin.presentation
 
 import android.widget.Toast
+import com.vantacode.feature.plugin.domain.PluginTextTranslator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -102,16 +103,18 @@ internal fun PluginStoreSection(
         }
     }
 
-    val filteredItems = remember(state.items, searchQuery, languageTag) {
+    val filteredItems = remember(state.items, state.translations, searchQuery, languageTag) {
         val query = searchQuery.trim().lowercase()
         if (query.isEmpty()) {
             state.items
         } else {
             state.items.filter { item ->
+                val translated = state.translations[item.plugin.id]?.description.orEmpty()
                 item.plugin.name.resolve(languageTag).lowercase().contains(query) ||
                     item.plugin.id.lowercase().contains(query) ||
                     item.plugin.author.lowercase().contains(query) ||
-                    item.plugin.description.resolve(languageTag).lowercase().contains(query)
+                    item.plugin.description.resolve(languageTag).lowercase().contains(query) ||
+                    translated.lowercase().contains(query)
             }
         }
     }
@@ -159,23 +162,30 @@ internal fun PluginStoreSection(
                 }
                 else -> {
                     item(key = "total", contentType = "total") {
-                        Text(
-                            text = if (searchQuery.isBlank()) {
-                                stringResource(R.string.plugins_store_total, state.items.size)
-                            } else {
-                                stringResource(
-                                    R.string.plugins_store_total_filtered,
-                                    state.items.size,
-                                    filteredItems.size
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(
-                                start = Spacing.xs,
-                                bottom = Spacing.xs
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (searchQuery.isBlank()) {
+                                    stringResource(R.string.plugins_store_total, state.items.size)
+                                } else {
+                                    stringResource(
+                                        R.string.plugins_store_total_filtered,
+                                        state.items.size,
+                                        filteredItems.size
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
-                        )
+                            PluginTranslateButton(
+                                state = state,
+                                languageTag = languageTag,
+                                onClick = { viewModel.translateToChinese(languageTag) }
+                            )
+                        }
                     }
                     if (state.items.size >= 3) {
                         item(key = "search", contentType = "search") {
@@ -201,6 +211,7 @@ internal fun PluginStoreSection(
                                 StorePluginRow(
                                     item = item,
                                     languageTag = languageTag,
+                                    translation = state.translations[item.plugin.id],
                                     onClick = { onOpenDetail(item) }
                                 )
                             }
@@ -218,7 +229,12 @@ private fun pluginVersionText(version: String?): String =
 
 /** 商店列表与已安装列表同版式：图标 + 名称 + 描述；商店不需要开关，点击进入独立详情页。 */
 @Composable
-private fun StorePluginRow(item: PluginStoreItem, languageTag: String, onClick: () -> Unit) {
+private fun StorePluginRow(
+    item: PluginStoreItem,
+    languageTag: String,
+    translation: PluginTextTranslator.Result?,
+    onClick: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -300,7 +316,8 @@ private fun StorePluginRow(item: PluginStoreItem, languageTag: String, onClick: 
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = item.plugin.description.resolve(languageTag),
+                text = translation?.description?.takeIf { it.isNotBlank() }
+                    ?: item.plugin.description.resolve(languageTag),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -600,4 +617,51 @@ private fun storeErrorMessage(error: PluginStoreError): String = when (error.cod
     PluginStoreErrorCode.DOWNLOAD_FAILED -> stringResource(R.string.plugins_store_error_download)
     PluginStoreErrorCode.PREVIEW_FAILED -> error.pluginError?.let { pluginErrorMessage(it) }
         ?: stringResource(R.string.plugins_store_error_preview)
+}
+
+/**
+ * 商店顶部的「翻译」按钮。
+ *
+ * 只在存在英文条目时出现——商店里已经全中文时不该多一个按钮占位。
+ * 翻译中显示进度，避免用户以为没反应又点一次（重复点击会重复计费）。
+ */
+@Composable
+private fun PluginTranslateButton(
+    state: PluginStoreUiState,
+    languageTag: String,
+    onClick: () -> Unit
+) {
+    val progress = state.translatingProgress
+    // 已经全中文时不显示按钮，不让它占位
+    val hasEnglish = state.items.any { item ->
+        !state.translations.containsKey(item.plugin.id) &&
+            item.plugin.description.resolve(languageTag).none { it.code in 0x4E00..0x9FFF }
+    }
+    if (!hasEnglish && progress == null) return
+
+    TextButton(
+        onClick = onClick,
+        enabled = progress == null
+    ) {
+        if (progress != null) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp
+            )
+            Spacer(Modifier.width(Spacing.xs))
+            Text(
+                text = stringResource(
+                    R.string.plugins_translate_progress,
+                    progress.first,
+                    progress.second
+                ),
+                style = MaterialTheme.typography.labelSmall
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.plugins_translate_action),
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
 }
