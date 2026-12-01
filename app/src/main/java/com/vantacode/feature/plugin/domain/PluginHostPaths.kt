@@ -305,7 +305,10 @@ class PluginHostPaths(
         const val DATA_SCHEME = "data://"
         const val MAX_PATH_LENGTH = 1024
         const val MAX_READ_BYTES = 512L * 1024
-        const val MAX_WRITE_BYTES = 1024L * 1024
+        // 插件用 writeBinary 落盘生成媒体（Muse 的视频动辄 7-12MB），
+        // 1MB 会让所有视频写入直接 TOO_LARGE。提到 64MB，普通文本写入仍走
+        // 各自的字符串接口，不会因此放松。
+        const val MAX_WRITE_BYTES = 64L * 1024 * 1024
         const val MAX_LIST_ENTRIES = 500
         const val MAX_COMMAND_CHARS = 4000
         const val DEFAULT_BASH_TIMEOUT_SECONDS = 30L

@@ -35,6 +35,37 @@ internal suspend fun saveVideoToGallery(
     }
 }
 
+/**
+ * 从 URI 存视频到相册。
+ *
+ * 播放器拿到的是 URI，可能是 `file://` 也可能是 `content://`；后者没法直接当 File 用，
+ * 先拷到缓存目录再走统一路径。存完把临时文件删掉。
+ */
+internal suspend fun saveVideoToGallery(
+    context: Context,
+    uri: android.net.Uri,
+    displayName: String? = null
+): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == "file") {
+            val f = File(uri.path ?: return@withContext false)
+            val name = displayName ?: f.name
+            saveVideoToGallery(context, f, name).isSuccess
+        } else {
+            val tmp = File(context.cacheDir, "dl-" + System.currentTimeMillis() + ".mp4")
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@withContext false
+                saveVideoToGallery(context, tmp, displayName ?: tmp.name).isSuccess
+            } finally {
+                runCatching { tmp.delete() }
+            }
+        }
+    }.getOrDefault(false)
+}
+
 private fun saveVideoViaMediaStore(context: Context, source: File, name: String): String {
     val values = ContentValues().apply {
         put(MediaStore.Video.Media.DISPLAY_NAME, name)

@@ -18,6 +18,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +27,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import com.vantacode.R
+import com.vantacode.core.ui.saveVideoToGallery
+import kotlinx.coroutines.launch
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -33,8 +39,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.vantacode.R
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.Download
 import compose.icons.feathericons.Maximize2
 
 /**
@@ -51,6 +57,7 @@ internal fun InlineVideoPlayer(
     onFullscreen: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var errorText by remember(mediaUri) { mutableStateOf<String?>(null) }
 
     val player = remember(mediaUri) {
@@ -120,6 +127,30 @@ internal fun InlineVideoPlayer(
                     modifier = Modifier.size(16.dp)
                 )
             }
+        }
+
+        // 下载：与全屏按钮同排，放右下。视频常在公网或宿主目录里，拉一份到相册最稳当。
+        IconButton(
+            onClick = {
+                scope.launch {
+                    val ok = saveVideoToGallery(context, mediaUri)
+                    Toast.makeText(
+                        context,
+                        context.getString(if (ok) R.string.common_video_saved else R.string.common_video_save_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(2.dp)
+        ) {
+            Icon(
+                imageVector = FeatherIcons.Download,
+                contentDescription = stringResource(R.string.common_video_download),
+                tint = Color.White,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }

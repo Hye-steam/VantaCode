@@ -171,6 +171,15 @@ internal fun PluginsSection(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val storeViewModel: PluginStoreViewModel = hiltViewModel()
     val storeState by storeViewModel.state.collectAsStateWithLifecycle()
+    // 商店页签的「更新」按钮也会发起安装，而预览确认框原来只在 PluginStoreSection
+    // 内部观察 state.preview——不切到商店页签就永远不弹，用户必须手动去商店点一下。
+    // 提到这一层，任何页签下都能弹。
+    LaunchedEffect(storeState.preview) {
+        storeState.preview?.let { preview ->
+            onShowStorePreview(preview)
+            storeViewModel.consumePreview()
+        }
+    }
     val pageCount = if (devMode) 3 else 2
     val installedListState = rememberLazyListState()
     val devListState = rememberLazyListState()
