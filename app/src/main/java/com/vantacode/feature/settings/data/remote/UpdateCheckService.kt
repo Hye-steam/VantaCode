@@ -188,16 +188,33 @@ internal fun preferredAbiToken(supportedAbis: List<String>): String? =
 /**
  * 从 Release 资产里挑出更新包。
  *
- * 资产命名由 CI 决定（`aicode-<架构>-<版本>.apk`，见 `.github/workflows/android-release.yml`）。
+ * 资产命名由 CI 决定（`VantaCode-<架构>-<版本>.apk`，见 `.github/workflows/build-apk.yml`；
+ * 当前发版只有一个通用包 `VantaCode-<版本>.apk`，此时直接走第 4 步兜底）。
  * 同一 Release 里还混着 `mapping.txt.gz`，所以只认 `.apk` 结尾；精确名没命中时依次退让为
  * 「含架构段」→ `universal`，都不命中返回 null（该版本没有可用安装包，只能去浏览器下载）。
  * 一律按 API 返回的资产名匹配，不自己拼下载 URL——CI 曾因段序拼错导致资产匹配不上。
  */
 internal fun selectUpdateAsset(assets: List<UpdateAsset>, rawTag: String, abiToken: String?): UpdateAsset? {
     val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
+    if (apks.isEmpty()) return null
+    val version = rawTag.removePrefix("v")
     if (abiToken != null) {
-        apks.firstOrNull { it.name.contains("VantaCode", ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true) }?.let { return it }
-        apks.firstOrNull { it.name.contains("VantaCode", ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true) }?.let { return it }
+        // 1. 精确名：VantaCode-<架构>-<版本>.apk（版本带或不带 v 前缀都接受）
+        apks.firstOrNull { it.name.equals("VantaCode-$abiToken-$rawTag.apk", ignoreCase = true) }
+            ?.let { return it }
+        apks.firstOrNull { it.name.equals("VantaCode-$abiToken-$version.apk", ignoreCase = true) }
+            ?.let { return it }
+        // 2. 含架构段
+        apks.firstOrNull { it.name.contains("-$abiToken-", ignoreCase = true) }
+            ?.let { return it }
+        // 3. universal 包
+        apks.firstOrNull { it.name.contains("-universal-", ignoreCase = true) }
+            ?.let { return it }
+    } else {
+        // 架构未知时优先 universal
+        apks.firstOrNull { it.name.contains("-universal-", ignoreCase = true) }
+            ?.let { return it }
     }
-    return apks.firstOrNull { it.name.contains("VantaCode", ignoreCase = true) && it.name.endsWith(".apk", ignoreCase = true) }
+    // 4. 任意 VantaCode 包（当前发版只有一个通用包，走这里）
+    return apks.firstOrNull { it.name.contains("VantaCode", ignoreCase = true) }
 }
