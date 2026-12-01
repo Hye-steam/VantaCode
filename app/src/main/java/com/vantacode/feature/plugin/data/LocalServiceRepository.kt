@@ -26,11 +26,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 class LocalServiceRepository @Inject constructor(
     private val commandEngine: CommandEngine
 ) {
-    enum class Service(val label: String, val dir: String, val bin: String, val port: Int) {
+    enum class Service(
+        val label: String,
+        val dir: String,
+        val startScript: String,
+        val stopScript: String,
+        val port: Int
+    ) {
         CHATGPT2API(
             label = "ChatGPT2API",
             dir = "/root/workspace/chatgpt2api",
-            bin = "/root/c2a-runtime/chatgpt2api",
+            startScript = "/root/workspace/chatgpt2api/start.sh",
+            stopScript = "/root/workspace/chatgpt2api/stop.sh",
             port = 3000
         )
     }
@@ -56,8 +63,9 @@ class LocalServiceRepository @Inject constructor(
     /**
      * 启动服务。
      *
-     * 用 nohup + setsid 脱离当前会话：直接跑会被 runCommand 的进程树回收，
-     * 命令一结束服务就死了。setsid 让它成为独立会话首进程，父进程退出也不受影响。
+     * 调 start.sh 而不是把命令拼在 App 里：启动需要四个环境变量、setsid 和重定向，
+     * 拼成一行交给 sh -c 时引号与路径很容易被吃掉（实测启动失败，
+     * 还会在数据目录下误建一个 root/workspace/... 目录）。脚本里写好，只有一种可能。
      */
     suspend fun start(service: Service = Service.CHATGPT2API): Result<Unit> = withContext(Dispatchers.IO) {
         if (_busy.value) return@withContext Result.failure(IllegalStateException("正在操作中"))
@@ -67,22 +75,16 @@ class LocalServiceRepository @Inject constructor(
                 _running.value = true
                 return@withContext Result.success(Unit)
             }
-            if (!binExists(service)) {
+            if (!scriptExists(service.startScript)) {
                 return@withContext Result.failure(
-                    IllegalStateException("找不到 ${service.bin}，请先编译并放到该路径")
+                    IllegalStateException("找不到 ${service.startScript}")
                 )
             }
-            exec(
-                "cd ${service.dir} && " +
-                    "DATABASE_URL=sqlite:///${service.dir}/data/chatgpt2api.db " +
-                    "GIN_MODE=release BIND_ADDR=127.0.0.1 PORT=${service.port} " +
-                    "nohup setsid ${service.bin} > ${service.dir}/run.log 2>&1 < /dev/null &"
-            )
-            // 编译过的 Go 二进制冷启动通常 1s 内，留 10s 余量
-            val ok = waitUntilAlive(service, 10_000)
+            val out = exec("sh ${service.startScript} 2>&1")
+            val ok = isAlive(service)
             _running.value = ok
             if (ok) Result.success(Unit)
-            else Result.failure(IllegalStateException("启动失败，请查看 ${service.dir}/run.log"))
+            else Result.failure(IllegalStateException(out.trim().ifBlank { "启动失败，详见 ${service.dir}/run.log" }))
         } catch (e: Exception) {
             FileLogger.w(TAG, "启动 ${service.label} 失败", e)
             _running.value = false
@@ -92,17 +94,16 @@ class LocalServiceRepository @Inject constructor(
         }
     }
 
-    /** 停止服务：按二进制名杀，连带 setsid 出来的会话。 */
+    /** 停止服务。 */
     suspend fun stop(service: Service = Service.CHATGPT2API): Result<Unit> = withContext(Dispatchers.IO) {
         if (_busy.value) return@withContext Result.failure(IllegalStateException("正在操作中"))
         _busy.value = true
         try {
-            val name = service.bin.substringAfterLast('/')
-            exec("pkill -f '$name' || true")
-            val gone = waitUntilStopped(service, 5_000)
-            _running.value = !gone
-            if (gone) Result.success(Unit)
-            else Result.failure(IllegalStateException("停止超时，进程可能仍在运行"))
+            val out = exec("sh ${service.stopScript} 2>&1")
+            val stopped = !isAlive(service)
+            _running.value = !stopped
+            if (stopped) Result.success(Unit)
+            else Result.failure(IllegalStateException(out.trim().ifBlank { "停止超时" }))
         } catch (e: Exception) {
             FileLogger.w(TAG, "停止 ${service.label} 失败", e)
             Result.failure(e)
@@ -111,27 +112,9 @@ class LocalServiceRepository @Inject constructor(
         }
     }
 
-    private suspend fun binExists(service: Service): Boolean {
-        val out = runCatching { exec("test -x ${service.bin} && echo yes || echo no") }.getOrDefault("no")
+    private suspend fun scriptExists(path: String): Boolean {
+        val out = runCatching { exec("test -f $path && echo yes || echo no") }.getOrDefault("no")
         return out.trim() == "yes"
-    }
-
-    private suspend fun waitUntilAlive(service: Service, timeoutMs: Long): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (isAlive(service)) return true
-            Thread.sleep(400)
-        }
-        return false
-    }
-
-    private suspend fun waitUntilStopped(service: Service, timeoutMs: Long): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (!isAlive(service)) return true
-            Thread.sleep(300)
-        }
-        return false
     }
 
     /** 跑一条命令并收集 stdout。超时按 15s 处理，够 curl/ps 这类短命令用。 */
