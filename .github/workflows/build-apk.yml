@@ -108,8 +108,8 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.version }}" ]; then
             v="${{ inputs.version }}"
           else
-                        case "$GITHUB_REF_NAME" in
-            android-v*) v="${GITHUB_REF_NAME#android-v}" ;;
+            case "$GITHUB_REF_NAME" in
+              android-v*) v="${GITHUB_REF_NAME#android-v}" ;;
               *) v="${GITHUB_REF_NAME#v}" ;;
             esac
           fi
