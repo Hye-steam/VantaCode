@@ -1,21 +1,21 @@
 {
-  "generated_at": "2026-12-01T01:35:59Z",
+  "generated_at": "2026-12-01T08:35:00Z",
   "generated_date": "2026-12-01",
   "plugin_count": 35,
   "desktop_in_progress": false,
   "products": {
     "android": {
       "name": "VantaCode 安卓版",
-      "version_display": "v5.9.7",
-      "tag": "v5.9.7",
-      "asset_name": "VantaCode-5.9.7.apk",
+      "version_display": "v5.9.15",
+      "tag": "v5.9.15",
+      "asset_name": "VantaCode-5.9.15.apk",
       "asset_ext": "APK",
-      "size_bytes": 36502781,
+      "size_bytes": 36506857,
       "size_mib": "34.8 MiB",
-      "published_date": "2026-11-27",
-      "url": "https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.7/VantaCode-5.9.7.apk",
+      "published_date": "2026-12-01",
+      "url": "https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.15/VantaCode-5.9.15.apk",
       "sha256": null,
-      "release_count": 25
+      "release_count": 27
     },
     "desktop": {
       "name": "VantaCode 桌面版",

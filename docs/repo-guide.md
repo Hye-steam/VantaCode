@@ -2,7 +2,7 @@
 
 > 一个仓库，四个产品：VantaCode 桌面版、VantaCode 安卓版、VantaGate 安卓版、VantaGate 桌面版。
 > 本文档是本仓库的唯一事实地图：新人先看这里，再去翻分支、Tag 和 Releases。
-> 最后更新：2026-12-01（核实时点，北京时间约 01:40；Release 总数 49、Tag 总数 49）。
+> 最后更新：2026-12-01（核实时点，北京时间约 16:35；Release 总数 52、Tag 总数 52）。
 > 注：VantaGate 桌面版曾于 2026-11-26 移除（分支、4 个 Tag 和 4 个 Release v1.0.0、v2.0.0、v2.0.1、v2.0.2 均已删除），后于 2026-11-27 按安卓版 2.17 全功能重建并正式发布 v2.17.0；下表含现存的四个产品。
 > 另见：[DOWNLOADS.md](../DOWNLOADS.md)（只列各产品最新版下载）。
 
@@ -12,10 +12,10 @@
 
 | 分支 | 产品 | 版本线 | 当前版本 | HEAD（核实日） | 顶层目录 | 构建 |
 |---|---|---|---|---|---|---|
-| `main`（默认分支） | VantaCode 桌面版 | 1.x | 1.5.4（2026-12-01） | `bf2dad8b` | `desktop/`、`terminal-emulator/`、`docs-site/`、`docs/`、`scripts/`、`data/` | `.\gradlew.bat :desktop:createDistributable`（便携目录）；`.\gradlew.bat :desktop:packageExeZh`（中文 Inno 安装包） |
-| `vantacode-android` | VantaCode 安卓版 | 5.x | v5.9.7（2026-11-27） | `d5496521` | `app/`、`terminal-emulator/`、`terminal-view/`、`skills-registry.json`、`build-flavor.sh`、`build-release.sh` | 见该分支的 `build-release.sh` / `build-flavor.sh` |
-| `vantagate-android` | VantaGate 安卓版 | 2.x | 2.17（2026-11-25） | `9d1bc25f` | `app/`、`core/`、`aigw-admin/`、`libs/`、`build.sh`、`test/` | 见该分支的 `build.sh` |
-| `vantagate-desktop` | VantaGate 桌面版 | 2.x | 2.17.0（2026-11-27） | `db282756` | `desktop/`、`core/`、`docs/` | `.\gradlew.bat :desktop:packageExeZh`（中文 Inno 安装包） |
+| `main`（默认分支） | VantaCode 桌面版 | 1.x | 1.5.4（2026-12-01） | `55d6f890` | `desktop/`、`terminal-emulator/`、`docs-site/`、`docs/`、`scripts/`、`data/` | `.\gradlew.bat :desktop:createDistributable`（便携目录）；`.\gradlew.bat :desktop:packageExeZh`（中文 Inno 安装包） |
+| `vantacode-android` | VantaCode 安卓版 | 5.x | v5.9.15（2026-12-01） | `2a624a44` | `app/`、`terminal-emulator/`、`terminal-view/`、`skills-registry.json`、`build-flavor.sh`、`build-release.sh` | 见该分支的 `build-release.sh` / `build-flavor.sh` |
+| `vantagate-android` | VantaGate 安卓版 | 2.x | 2.19（2026-11-30） | `a038dc7f` | `app/`、`core/`、`aigw-admin/`、`libs/`、`build.sh`、`test/` | 见该分支的 `build.sh` |
+| `vantagate-desktop` | VantaGate 桌面版 | 2.x | 2.17.0（2026-11-27，已发版；分支 HEAD `5da4ead0` 为图标+README 改动，未发版） | `5da4ead0` | `desktop/`、`core/`、`docs/` | `.\gradlew.bat :desktop:packageExeZh`（中文 Inno 安装包） |
 
 结构事实（已核实）：`main`、`vantacode-android`、`vantagate-android` 三个分支之间**没有共同历史**，各是独立的根历史；`vantagate-desktop` 由 `vantagate-android` 的 2.17 提交（`9d1bc25f`）分出，与安卓分支共享历史。`main` 只有 `desktop/`、没有安卓代码，`vantacode-android` 只有 `app/`、没有桌面代码。
 
@@ -24,11 +24,11 @@
 | 产品 | 分支 | 当前版本 | 新 Tag 前缀（以后强制） | Release 标题前缀 |
 |---|---|---|---|---|
 | VantaCode 桌面版（Windows） | `main` | 1.5.4 | `desktop-v`，如 `desktop-v1.5.0` | `[桌面]` |
-| VantaCode 安卓版 | `vantacode-android` | v5.9.7 | `android-v`，如 `android-v5.9.6` | `[安卓]` |
-| VantaGate 安卓版 | `vantagate-android` | 2.18 | `vantagate-v`，如 `vantagate-v2.18` | `[VantaGate]` |
+| VantaCode 安卓版 | `vantacode-android` | v5.9.15 | `android-v`，如 `android-v5.9.6` | `[安卓]` |
+| VantaGate 安卓版 | `vantagate-android` | 2.19 | `vantagate-v`，如 `vantagate-v2.18` | `[VantaGate]` |
 | VantaGate 桌面版（Windows） | `vantagate-desktop` | 2.17.0 | `vantagate-desktop-v`，如 `vantagate-desktop-v2.17.0` | `VantaGate Desktop` |
 
-## 3. Tag 对照表（49 个，全部）
+## 3. Tag 对照表（52 个，全部）
 
 发版前核对一次：Tag 名、指向的提交、分支，三者一致才推。
 
@@ -47,7 +47,7 @@
 | `desktop-v1.5.3` | `6e5d57ed` | 2026-11-30 | ✅ |
 | `desktop-v1.5.4` | `bf2dad8b` | 2026-12-01 | ✅ |
 
-### 3.2 VantaCode 安卓版（25 个，14 个打错）
+### 3.2 VantaCode 安卓版（27 个，14 个打错）
 
 | Tag | 指向 | 日期（Release 发布日） | 状态 | 备注 |
 |---|---|---|---|---|
@@ -75,11 +75,13 @@
 | `v5.9.4` | `305836a2` | 2026-11-25 | ✅ | 曾是安卓分支 HEAD |
 | `v5.9.5` | `305836a2` | 2026-11-27 | ✅ | Tag 指向 305836a2；分支 HEAD 已是 333c4a7d |
 | `v5.9.6` | `333c4a7d` | 2026-11-27 | ✅ | Tag 指向 333c4a7d；分支 HEAD 已是 88417076 |
-| `v5.9.7` | `d5496521` | 2026-11-27 | ✅（= 安卓分支 HEAD） | 可选 Root 权限（默认关闭）；这次 Tag 与分支 HEAD 一致 |
+| `v5.9.7` | `d5496521` | 2026-11-27 | ✅ | 可选 Root 权限（默认关闭）；这次 Tag 与分支 HEAD 一致 |
+| `v5.9.14` | `1e9a21a3` | 2026-12-01 | ✅ | 插件商店翻译功能；Tag 指向 1e9a21a3，分支 HEAD 已是 2a624a44 |
+| `v5.9.15` | `88677cda` | 2026-12-01 | ✅ | 翻译按钮常显；Tag 指向 88677cda，分支 HEAD 是 2a624a44（versionCode 159） |
 
 > 打错的 Tag 一律不动：每个背后都有真实 Release 和真实 APK，挪了 Release 就对不上了。`v5.9.2` 没有 Tag 也没有 Release，是跳过的版本号，无需处理。
 
-### 3.3 VantaGate 安卓版（15 个，全部正确）
+### 3.3 VantaGate 安卓版（16 个，全部正确）
 
 | Tag | 指向 | 日期（Release 发布日） | 状态 |
 |---|---|---|---|
@@ -98,6 +100,7 @@
 | `vantagate-v2.16` | `ffeef988` | 2026-11-23 | ✅ |
 | `vantagate-v2.17` | `9d1bc25f` | 2026-11-25 | ✅（= 安卓分支 HEAD） |
 | `vantagate-v2.18` | `9c08491f` | 2026-11-30 | ✅ |
+| `vantagate-v2.19` | `a038dc7f` | 2026-11-30 | ✅（= 安卓分支 HEAD） |
 
 跳过的版本（无 Tag、无 Release）：`v2.0`、`v2.1`、`v2.4`、`v2.5`、`v2.8`。
 
@@ -105,9 +108,9 @@
 
 | Tag | 指向 | 日期 | 状态 |
 |---|---|---|---|
-| `vantagate-desktop-v2.17.0` | `db282756` | 2026-11-27 | ✅（= 桌面分支 HEAD） |
+| `vantagate-desktop-v2.17.0` | `db282756` | 2026-11-27 | ✅ | Tag 指向 db282756；分支 HEAD 已是 5da4ead0（图标+README 改动，未发版） |
 
-## 4. Release 对照表（50 个，按产品分组，不按时间混排）
+## 4. Release 对照表（52 个，按产品分组，不按时间混排）
 
 大小按 MiB 计（1 MiB = 1,048,576 字节）。最新版见 [DOWNLOADS.md](../DOWNLOADS.md)。
 
@@ -124,7 +127,7 @@
 | `desktop-v1.5.3` | 2026-11-30 | `VantaCode-1.5.3.exe` | 388.5 MiB，SHA-256 `FE54B7F0996CF7884646518F1343DA4787FE813E8099882C5F2350AF239DBF9D` |
 | `desktop-v1.5.4` | 2026-11-30 | `VantaCode-1.5.4.exe` | 388.6 MiB，SHA-256 `AD1F86FD45291243649D77C6C7D70F04AD20B10EAD7DE569E18F2B379CAA50DB` |
 
-### 4.2 VantaCode 安卓版（25 个）
+### 4.2 VantaCode 安卓版（27 个）
 
 | Tag | 发布日期 | 资产 | 大小 |
 |---|---|---|---|
@@ -153,6 +156,8 @@
 | `v5.9.5` | 2026-11-27 | `VantaCode-5.9.5.apk` | 34.4 MiB |
 | `v5.9.6` | 2026-11-27 | `VantaCode-5.9.6.apk` | 34.8 MiB |
 | `v5.9.7` | 2026-11-27 | `VantaCode-5.9.7.apk` | 34.8 MiB |
+| `v5.9.14` | 2026-12-01 | `VantaCode-5.9.14.apk` | 34.8 MiB |
+| `v5.9.15` | 2026-12-01 | `VantaCode-5.9.15.apk` | 34.8 MiB |
 
 ### 4.3 VantaGate 安卓版（16 个）
 
@@ -188,9 +193,11 @@
 3. **Release 正文**固定四段：这次改了什么 / 适用平台 / 下载哪个文件 / SHA-256。
 4. **资产名**统一带版本号：桌面 `VantaCode-1.5.4.exe`、安卓 `VantaCode-5.9.4.apk`、VantaGate 同理。
 5. **发版后同步更新**：README 顶部的下载表和 [DOWNLOADS.md](../DOWNLOADS.md)，不要只依赖 Releases 列表。
+6. **Tag 前缀强制**：桌面更新检查只认 `desktop-v*` +  legacy `v1.2.0`/`v1.3.0`/`v1.4.0`（实现在 `fix/update-check-desktop-tag-filter` 分支，待合入）；安卓发版 guard 只比安卓自己的 Tag，禁止按时间取全仓最新 Tag。
 
 ## 6. 已知引用与待办（不属于本次整理）
 
-- README 有两处指向本仓库 Releases 的链接；`AboutSection.kt` 写死了仓库 / Release / Issue 地址；`UpdateCheckService.kt` 写死了应用内更新检查 API（`api.github.com/repos/Hye-steam/VantaCode-Desktop/releases`）。单仓库下地址本身不用换，但**更新检查要按 Tag 前缀过滤**，否则桌面版会收到安卓版的更新提示——记为代码待办。
+- README 有两处指向本仓库 Releases 的链接；`AboutSection.kt` 写死了仓库 / Release / Issue 地址；`UpdateCheckService.kt` 写死了应用内更新检查 API（`api.github.com/repos/Hye-steam/VantaCode-Desktop/releases`）。桌面更新检查按 Tag 前缀过滤已在 `fix/update-check-desktop-tag-filter` 分支实现（`85c1134f` + `UpdateTagFilterTest`），待合入 main，不要删这个分支。
 - `CLAUDE.md` 仍是安卓版内容（SCHEMA_VERSION 写 63、实际 64），重写为桌面版是另一件独立工作，不混在这里。
 - 安卓分支与 VantaGate 分支的应用内更新检查地址、姊妹仓库 `Vanta-Plugins-Store` 是否写死本仓库地址、文档站 `docs-site/` 的交叉引用，尚未逐项核实，发版前按需核查。
+

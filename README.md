@@ -11,7 +11,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg" alt="License GPL-3.0" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20x64-blue" alt="Platform Windows x64" />
-  <img src="https://img.shields.io/badge/Version-1.4.0-green" alt="Version 1.4.0" />
+  <img src="https://img.shields.io/badge/Version-1.5.4-green" alt="Version 1.5.4" />
 </p>
 
 ## 下载
@@ -21,7 +21,7 @@
 | 产品 | 最新版 | 下载 |
 |---|---|---|
 | VantaCode 桌面版（Windows x64） | 1.5.4（2026-11-30） | [VantaCode-1.5.4.exe](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/desktop-v1.5.4/VantaCode-1.5.4.exe)（388.6 MiB） |
-| VantaCode 安卓版 | v5.9.7（2026-11-27） | [VantaCode-5.9.7.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.7/VantaCode-5.9.7.apk)（34.8 MiB） |
+| VantaCode 安卓版 | v5.9.15（2026-12-01） | [VantaCode-5.9.15.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.15/VantaCode-5.9.15.apk)（34.8 MiB） |
 | VantaGate 安卓版 | 2.19（2026-11-30） | [VantaGate-2.19.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-v2.19/VantaGate-2.19.apk)（23.0 MiB） |
 | VantaGate 桌面版（Windows x64） | v2.17.0（2026-11-27） | [VantaGate-2.17.0-win64.zip](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-desktop-v2.17.0/VantaGate-2.17.0-win64.zip)（302.1 MiB） |
 
@@ -42,18 +42,18 @@
 
 前往 **[Releases](https://github.com/Hye-steam/VantaCode-Desktop/releases)** 下载最新版：
 
-- **VantaCode-1.4.0.exe**（402.3 MB，Windows x64 安装包，安装时会弹出 GPL 许可接受页）
+- **VantaCode-1.5.4.exe**（388.6 MiB，407,442,401 字节，Windows x64 安装包，安装时会弹出 GPL 许可接受页）
 - 运行后首次启动会自动解包内置 ffmpeg 到 `%USERPROFILE%\.vantacode\tools\ffmpeg\`（约 100 MB，仅一次），用于 MP4 动态背景高帧率解码，**无需手动安装 ffmpeg**
 - 应用数据目录：`%USERPROFILE%\.vantacode`（日志、数据库、缓存）
 - 代理配置目录：`%USERPROFILE%\.aicode`（agents、prompts、scripts 等）
 
-构建校验信息（v1.4.0）：
+构建校验信息（v1.5.4）：
 
 | 项 | 值 |
 |---|---|
-| 文件名 | `VantaCode-1.4.0.exe` |
-| 大小 | 421,829,632 字节（402.3 MB） |
-| SHA-256 | `E18BF0962440FBDB68360F197C646504D1B43FD5F31F23ACDD58EE102B03F244` |
+| 文件名 | `VantaCode-1.5.4.exe` |
+| 大小 | 407,442,401 字节（388.6 MiB） |
+| SHA-256 | `AD1F86FD45291243649D77C6C7D70F04AD20B10EAD7DE569E18F2B379CAA50DB` |
 
 ## 功能一览
 
@@ -104,12 +104,12 @@ $env:JAVA_HOME = "$PWD\.jdk"
 .\gradlew.bat :desktop:createDistributable --console=plain
 # 产物：desktop\build\compose\binaries\main\app\VantaCode\VantaCode.exe
 
-# 生成 EXE 安装包（需先安装 WiX 3.11，或配置 wix311.zip 缓存）
-.\gradlew.bat :desktop:packageExe --console=plain
+# 生成 EXE 安装包（Inno Setup，全程简体中文；不再需要 WiX）
+.\gradlew.bat :desktop:packageExeZh --console=plain
 # 产物：desktop\build\compose\binaries\main\exe\VantaCode-<version>.exe
 ```
 
-若网络环境受限，可将 `wix311-binaries.zip` 放到 `%USERPROFILE%\.gradle\compose-jb\wix311.zip`，Gradle 任务会跳过下载直接解包。
+安装包改用 Inno Setup 打包（1.5.3 起），不再需要 WiX。
 
 版本号维护（`VERSION_NAME` / `VERSION_CODE` / `packageVersion` 三处同步）：
 
@@ -134,7 +134,7 @@ QQ 群：**1094669183**
 
 ## English
 
-**VantaCode Desktop** is an independent desktop port of [AiCode](https://github.com/jieapi/AiCode) (a general-purpose AI coding agent for Android, GPL-3.0), built with Kotlin + Compose Multiplatform Desktop, primarily for Windows. It brings the agent experience to the desktop: AI chat, agent sessions, Git view, embedded PTY terminal, workspaces / remote SSH, model & MCP settings, GIF/MP4 animated backgrounds (bundled ffmpeg, auto-extracted on first run), Teams collaboration, and a draggable desktop pet.
+**VantaCode Desktop** is an independent desktop port of [AiCode](https://github.com/jieapi/AiCode) (a general-purpose AI coding agent for Android, GPL-3.0), built with Kotlin + Compose Multiplatform Desktop, primarily for Windows. It brings the agent experience to the desktop: AI chat, agent sessions, Git view, embedded PTY terminal, workspaces / remote SSH, model & MCP settings, GIF/MP4 animated backgrounds (bundled ffmpeg, auto-extracted on first run), Teams collaboration, and a plugin system (the desktop pet is available as an optional store plugin, off by default).
 
 - License: GPL-3.0 (see [LICENSE](LICENSE) / [NOTICE](NOTICE))
 - Corresponding source: this repository; the EXE in [Releases](https://github.com/Hye-steam/VantaCode-Desktop/releases) is built from this source

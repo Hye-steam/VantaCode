@@ -9,7 +9,7 @@
 | 产品 | 最新版 | 下载 | 发布日期 | 大小 |
 |---|---|---|---|---|
 | VantaCode 桌面版（Windows x64） | 1.5.4 | [VantaCode-1.5.4.exe](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/desktop-v1.5.4/VantaCode-1.5.4.exe) | 2026-11-30 | 388.6 MiB（407,442,401 字节），SHA-256 `AD1F86FD45291243649D77C6C7D70F04AD20B10EAD7DE569E18F2B379CAA50DB` |
-| VantaCode 安卓版 | v5.9.7 | [VantaCode-5.9.7.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.7/VantaCode-5.9.7.apk) | 2026-11-27 | 34.8 MiB（36,502,781 字节） |
+| VantaCode 安卓版 | v5.9.15 | [VantaCode-5.9.15.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.15/VantaCode-5.9.15.apk) | 2026-12-01 | 34.8 MiB（36,506,857 字节） |
 | VantaGate 安卓版 | 2.19 | [VantaGate-2.19.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-v2.19/VantaGate-2.19.apk) | 2026-11-30 | 23.0 MiB（24,135,688 字节） |
 | VantaGate 桌面版（Windows x64） | v2.17.0 | [VantaGate-2.17.0-win64.zip](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-desktop-v2.17.0/VantaGate-2.17.0-win64.zip) | 2026-11-27 | 302.1 MiB（316,731,566 字节） |
 
@@ -26,6 +26,11 @@
 
 ### VantaCode 安卓版
 
+- v5.9.15（2026-12-01）：[VantaCode-5.9.15.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.15/VantaCode-5.9.15.apk)
+- v5.9.14（2026-12-01）：[VantaCode-5.9.14.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.14/VantaCode-5.9.14.apk)
+- v5.9.7（2026-11-27）：[VantaCode-5.9.7.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.7/VantaCode-5.9.7.apk)
+- v5.9.6（2026-11-27）：[VantaCode-5.9.6.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.6/VantaCode-5.9.6.apk)
+- v5.9.5（2026-11-27）：[VantaCode-5.9.5.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.5/VantaCode-5.9.5.apk)
 - v5.9.4（2026-11-25）：[VantaCode-5.9.4.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.4/VantaCode-5.9.4.apk)
 - v5.9.3（2026-11-24）：[VantaCode-5.9.3.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.3/VantaCode-5.9.3.apk)
 - v5.9.1（2026-11-23）：[VantaCode-5.9.1.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.1/VantaCode-5.9.1.apk)
