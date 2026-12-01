@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.vantacode.feature.settings.data.repository.BackgroundSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -91,8 +92,8 @@ internal fun VideoBackgroundView(path: String, alpha: Float, modifier: Modifier 
             runCatching {
                 // 内置背景用特殊前缀标记，直接从 APK 的 assets 读，
                 // 不再在私有目录里存一份同样的视频（那个文件占 18MB）。
-                val afd = if (path.startsWith(ASSET_PREFIX)) {
-                    context.assets.openFd(path.removePrefix(ASSET_PREFIX))
+                val afd = if (path.startsWith(BackgroundSettingsRepository.ASSET_PREFIX)) {
+                    context.assets.openFd(path.removePrefix(BackgroundSettingsRepository.ASSET_PREFIX))
                 } else null
                 if (afd != null) {
                     afd.use {
