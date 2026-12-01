@@ -435,9 +435,10 @@ fun AppNavigation(
     val localServiceState by localServiceViewModel.state.collectAsStateWithLifecycle()
     // 切换失败时弹提示：开关本身只会回到原位，不告诉用户原因会以为没反应
     val serviceError = localServiceState.error
+    val serviceToastContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(serviceError) {
         if (serviceError != null) {
-            Toast.makeText(context, serviceError, Toast.LENGTH_LONG).show()
+            Toast.makeText(serviceToastContext, serviceError, Toast.LENGTH_LONG).show()
             localServiceViewModel.consumeError()
         }
     }
