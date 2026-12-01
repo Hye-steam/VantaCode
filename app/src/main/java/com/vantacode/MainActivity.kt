@@ -430,6 +430,22 @@ fun AppNavigation(
         if (currentRouteForTeams == "chat") settingsViewModel.refreshTeams()
     }
     val workspaceViewModel: WorkspaceViewModel = hiltViewModel()
+    // 抽屉里那个本地服务开关的状态单独放，不往 AIAgentViewModel 里塞
+    val localServiceViewModel: com.vantacode.feature.plugin.presentation.LocalServiceViewModel = hiltViewModel()
+    val localServiceState by localServiceViewModel.state.collectAsStateWithLifecycle()
+    // 切换失败时弹提示：开关本身只会回到原位，不告诉用户原因会以为没反应
+    val serviceError = localServiceState.error
+    LaunchedEffect(serviceError) {
+        if (serviceError != null) {
+            Toast.makeText(context, serviceError, Toast.LENGTH_LONG).show()
+            localServiceViewModel.consumeError()
+        }
+    }
+    // 抽屉打开时查一次真实状态：服务可能被外部启停过
+    val drawerOpen = drawerState.currentValue == DrawerValue.Open
+    LaunchedEffect(drawerOpen) {
+        if (drawerOpen) localServiceViewModel.refresh()
+    }
 
     // ── 首次启动引导 ──
     val onboardingStateHolder = remember { OnboardingStateHolder() }
@@ -708,6 +724,11 @@ fun AppNavigation(
             onOpenSearchHit = { hit ->
                 agentViewModel.openChatSearchHit(hit)
                 if (!permanentDrawer) scope.launch { drawerState.close() }
+            },
+            serviceRunning = localServiceState.running,
+            serviceBusy = localServiceState.busy,
+            onToggleService = { on ->
+                localServiceViewModel.setRunning(on)
             }
         )
     }
