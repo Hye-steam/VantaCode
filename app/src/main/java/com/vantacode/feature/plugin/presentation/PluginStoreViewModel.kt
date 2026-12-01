@@ -88,7 +88,9 @@ data class PluginStoreUiState(
     /** 翻译中的已完成条数与总数；null 表示未在翻译。 */
     val translatingProgress: Pair<Int, Int>? = null,
     /** 翻译失败提示；成功后清空。 */
-    val translateError: String? = null
+    val translateError: String? = null,
+    /** 一次性提示（如「已是中文」），UI 消费后置空。 */
+    val translateHint: String? = null
 )
 
 @HiltViewModel
@@ -158,7 +160,13 @@ class PluginStoreViewModel @Inject constructor(
                 !hasCjk(item.plugin.description.resolve(languageTag))
         }
         if (pending.isEmpty()) {
-            _state.update { it.copy(translateError = null) }
+            // 全是中文时也要给反馈，否则点下去没反应会被当成按钮坏了
+            _state.update {
+                it.copy(
+                    translateError = null,
+                    translateHint = if (_state.value.translations.isEmpty()) "已是中文，无需翻译" else "已全部翻译完成"
+                )
+            }
             return
         }
         _state.update { it.copy(translatingProgress = 0 to pending.size, translateError = null) }
@@ -198,6 +206,11 @@ class PluginStoreViewModel @Inject constructor(
 
     private fun hasCjk(text: String): Boolean = text.any { ch ->
         ch.code in 0x4E00..0x9FFF
+    }
+
+    /** UI 展示完一次性提示后调用，避免旋转屏幕时反复弹。 */
+    fun consumeTranslateHint() {
+        _state.update { it.copy(translateHint = null, translateError = null) }
     }
 
     /** 按来源顺序依次拉取，条目也按来源顺序叠加；单个来源失败时保留它上次的条目。 */

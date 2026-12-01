@@ -103,6 +103,15 @@ internal fun PluginStoreSection(
         }
     }
 
+    // 翻译反馈：失败与「已是中文」都通过 Toast 告知，否则点下去没反应像按钮坏了。
+    LaunchedEffect(state.translateHint, state.translateError) {
+        val message = state.translateError
+            ?: state.translateHint
+            ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        viewModel.consumeTranslateHint()
+    }
+
     val filteredItems = remember(state.items, state.translations, searchQuery, languageTag) {
         val query = searchQuery.trim().lowercase()
         if (query.isEmpty()) {
@@ -182,7 +191,6 @@ internal fun PluginStoreSection(
                             )
                             PluginTranslateButton(
                                 state = state,
-                                languageTag = languageTag,
                                 onClick = { viewModel.translateToChinese(languageTag) }
                             )
                         }
@@ -622,22 +630,16 @@ private fun storeErrorMessage(error: PluginStoreError): String = when (error.cod
 /**
  * 商店顶部的「翻译」按钮。
  *
- * 只在存在英文条目时出现——商店里已经全中文时不该多一个按钮占位。
- * 翻译中显示进度，避免用户以为没反应又点一次（重复点击会重复计费）。
+ * 商店加载出条目后就显示，翻译中显示进度，完成后再点不会重复计费。
  */
 @Composable
 private fun PluginTranslateButton(
     state: PluginStoreUiState,
-    languageTag: String,
     onClick: () -> Unit
 ) {
     val progress = state.translatingProgress
-    // 已经全中文时不显示按钮，不让它占位
-    val hasEnglish = state.items.any { item ->
-        !state.translations.containsKey(item.plugin.id) &&
-            item.plugin.description.resolve(languageTag).none { it.code in 0x4E00..0x9FFF }
-    }
-    if (!hasEnglish && progress == null) return
+    // 没有条目时无处可翻，不占位；其余情况常显，用户想看就看。
+    if (state.items.isEmpty() && progress == null) return
 
     TextButton(
         onClick = onClick,
