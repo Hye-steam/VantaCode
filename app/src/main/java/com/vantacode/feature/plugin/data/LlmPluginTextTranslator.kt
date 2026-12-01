@@ -26,6 +26,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -37,8 +38,9 @@ import kotlinx.coroutines.sync.withPermit
  * 复用与聊天相同的 provider 装配路径，但不碰会话状态：翻译是一次性短请求，
  * 不该出现在会话历史或计费面板的对话记录里。
  *
- * 并发刻意压到 3：商店里几十个插件同时发请求很容易撞上游的速率限制，
- * 反而让一部分失败。
+ * 多个描述合并成一次请求：商店里几十个插件逐个翻就是几十次模型调用，
+ * 按 BATCH_SIZE 合并后调用数降到约 1/5。合并后单批失败只影响这一批，
+ * 其余批次照常返回。
  *
  * 翻译结果会持久缓存：以描述文本的 SHA-256 为 key，存在应用 cacheDir 下的
  * `plugin_translations.json` 里（上限 500 条，超了按写入顺序淘汰最旧的）。
@@ -87,22 +89,22 @@ class LlmPluginTextTranslator @Inject constructor(
             }
         }
 
+        val batches = toTranslate.chunked(BATCH_SIZE)
+
         // 失败条目直接跳过，保留原文。全部跑完再合并，保证 UI 回填时数据完整。
         coroutineScope {
-            toTranslate.forEach { item ->
+            batches.forEach { batch ->
                 launch(Dispatchers.IO) {
                     semaphore.withPermit {
-                        val translated = runCatching { translateOne(provider, item) }
-                            .onFailure { e ->
-                                if (e is CancellationException) throw e
-                                FileLogger.w(TAG, "翻译失败 ${item.id}", e)
+                        val translated = translateBatchWithRetry(provider, batch)
+                        if (translated.isNotEmpty()) {
+                            out.putAll(translated)
+                            translated.forEach { (id, result) ->
+                                batch.firstOrNull { it.id == id }
+                                    ?.let { putCache(it.description, result.description) }
                             }
-                            .getOrNull()
-                        if (translated != null) {
-                            out[item.id] = translated
-                            putCache(item.description, translated.description)
                         }
-                        onProgress(counter.incrementAndGet(), items.size)
+                        onProgress(counter.addAndGet(batch.size), items.size)
                     }
                 }
             }
@@ -111,20 +113,92 @@ class LlmPluginTextTranslator @Inject constructor(
         return out
     }
 
-    private suspend fun translateOne(
+    /**
+     * 一批翻译失败时重试一次。
+     *
+     * 几十个插件里偶尔撞上一次 429 或超时是常事，不重试就等于永久丢一条，
+     * 用户看到的是「有些描述没翻」，也没有任何提示。退避时间取短值，
+     * 商店翻译是用户主动点的，等太久不如让他重来。
+     */
+    private suspend fun translateBatchWithRetry(
         provider: AIProvider,
-        item: PluginTextTranslator.Item
-    ): PluginTextTranslator.Result? {
-        // 名称多为专有名词，翻译收益低且容易翻坏，只翻描述。
-        if (item.description.isBlank()) return null
+        batch: List<PluginTextTranslator.Item>
+    ): Map<String, PluginTextTranslator.Result> {
+        val first = runCatching { translateBatch(provider, batch) }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrNull()
+        if (!first.isNullOrEmpty() && first.size == batch.size) return first
+
+        // 首次有部分失败时，只对还缺的那几条重试，已成功的不再请求
+        val missing = batch.filter { first?.containsKey(it.id) != true }
+        if (missing.isEmpty()) return first.orEmpty()
+
+        delay(RETRY_DELAY_MS)
+        val second = runCatching { translateBatch(provider, missing) }
+            .onFailure { e ->
+                if (e is CancellationException) throw e
+                FileLogger.w(TAG, "翻译重试仍失败（${missing.size} 条）", e)
+            }
+            .getOrNull()
+
+        return first.orEmpty() + second.orEmpty()
+    }
+
+    /**
+     * 把一批描述合并成一次请求。
+     *
+     * 用编号分隔，要求模型按同样的编号回填。模型偶尔会多写或漏写编号，
+     * 所以解析时按编号严格匹配，对不上的条目当作没翻到，交给重试或保留原文。
+     */
+    private suspend fun translateBatch(
+        provider: AIProvider,
+        batch: List<PluginTextTranslator.Item>
+    ): Map<String, PluginTextTranslator.Result> {
+        val candidates = batch.filter { it.description.isNotBlank() }
+        if (candidates.isEmpty()) return emptyMap()
+
+        if (candidates.size == 1) {
+            val only = candidates.first()
+            val text = requestTranslation(provider, only.description)
+            return if (text.isNullOrBlank()) emptyMap()
+            else mapOf(only.id to PluginTextTranslator.Result(name = "", description = text))
+        }
+
+        val payload = buildString {
+            candidates.forEachIndexed { index, item ->
+                append("【").append(index + 1).append("】")
+                // 描述里本身可能带换行，压成单行避免和编号分隔冲突
+                append(item.description.replace(Regex("\\s+"), " ").trim())
+                append('\n')
+            }
+        }
+        val response = requestTranslation(provider, payload) ?: return emptyMap()
+
+        val out = mutableMapOf<String, PluginTextTranslator.Result>()
+        for ((index, item) in candidates.withIndex()) {
+            val mark = index + 1
+            // 截取从【n】到下一个【m】之间，最后一条取到结尾
+            val start = response.indexOf("【$mark】")
+            if (start < 0) continue
+            val bodyStart = start + "【$mark】".length
+            val next = response.indexOf("【${mark + 1}】")
+            val body = response.substring(
+                bodyStart,
+                if (next > bodyStart) next else response.length
+            ).trim()
+            if (body.isEmpty()) continue
+            out[item.id] = PluginTextTranslator.Result(name = "", description = body)
+        }
+        return out
+    }
+
+    private suspend fun requestTranslation(provider: AIProvider, text: String): String? {
         val response = provider.complete(
             systemPrompt = SYSTEM_PROMPT,
-            messages = listOf(AgentMessage.UserMessage(content = item.description)),
+            messages = listOf(AgentMessage.UserMessage(content = text)),
             tools = emptyList()
         )
-        val text = response.content.trim()
-        if (text.isEmpty()) return null
-        return PluginTextTranslator.Result(name = "", description = text)
+        return response.content.trim().takeIf { it.isNotEmpty() }
     }
 
     // ---- 持久翻译缓存（cacheDir/plugin_translations.json，key = 描述 SHA-256） ----
@@ -217,18 +291,28 @@ class LlmPluginTextTranslator @Inject constructor(
 
     private companion object {
         const val TAG = "PluginTextTranslator"
+
+        /** 同时在飞的批次数。压到 3 避免撞上游速率限制。 */
         const val MAX_CONCURRENCY = 3
+
+        /** 每批合并多少个描述；越大调用次数越少，但单批出错影响面也越大。 */
+        const val BATCH_SIZE = 5
+
+        const val RETRY_DELAY_MS = 1200L
+
         const val CACHE_FILE_NAME = "plugin_translations.json"
         const val MAX_CACHE_ENTRIES = 500
 
         val SYSTEM_PROMPT = """
-            你是插件商店的翻译。把用户给出的英文插件描述翻译成简体中文。
+            你是插件商店的翻译。把用户给出的每条英文插件描述翻译成简体中文。
 
-            要求：
+            输入格式：每条以【1】【2】这样的编号开头，可能有多条。
+            输出要求：
+            - 严格按同样的编号逐条输出，格式为【1】译文，不要合并、不要漏条、不要多写编号
             - 只输出译文，不要任何前后缀、解释或引号
             - 保留原文中的专有名词、命令、包名、模型名、链接不译
-            - 保持一段话，不要拆成多段，不要加标题
-            - 若原文已是中文，原样返回
+            - 每条译文保持一段话，不要拆成多段，不要加标题
+            - 若某条原文已是中文，该条原样返回
         """.trimIndent()
     }
 }
