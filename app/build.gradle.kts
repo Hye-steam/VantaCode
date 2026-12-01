@@ -50,8 +50,14 @@ val gitDescribeOutput = providers.exec {
 
 fun gitVersionName(): String = try {
     val raw = gitDescribeOutput.get().trim()
-    if (raw.startsWith("v")) {
-        val version = raw.substring(1) // 去掉开头的 'v'
+    // tag 前缀两种写法都接受：v5.9.15 与 android-v5.9.15（PR #2 的意图，改写后保留）。
+    val stripped = when {
+        raw.startsWith("android-v") -> raw.removePrefix("android-v")
+        raw.startsWith("v") -> raw.removePrefix("v")
+        else -> null
+    }
+    if (stripped != null) {
+        val version = stripped
         // 如 "1.7.0"、"1.7.0-rc1" 或 "1.7.0-2-g04bc2fa"
         // 将 git describe 格式 "1.7.0-2-g04bc2fa" 转为规范语义化版本 "1.7.0-dev.2+g04bc2fa"
         val devRegex = Regex("""^(\d+\.\d+\.\d+(?:-[a-zA-Z0-9]+)?)-(\d+)-g([0-9a-f]+)(.*)$""")
@@ -74,7 +80,7 @@ fun gitVersionName(): String = try {
 // versionCode 从 git 提交数自动生成：随每次提交单调递增，无需手动维护，
 // 杜绝"升 versionName 忘升 versionCode"导致升级判定失效。
 // 工作目录用 rootProject.projectDir（仓库根），无 git 环境（如下载 zip 构建）时 fallback 到 1。
-// CI 额外校验 versionCode 单调（见 .github/workflows/android-release.yml），防 rebase/squash 改写历史导致回退。
+// versionCode 单调由 .github/workflows/build-apk.yml 保证：version-code.txt + 1，再由 workflow 回写仓库。旧的 android-release.yml 及其 rev-list guard 已不存在。
 val gitCommitCountOutput = providers.exec {
     workingDir = rootProject.projectDir
     commandLine("git", "rev-list", "--count", "HEAD")
@@ -105,15 +111,34 @@ val resolvedVersionCode = versionCodeOverride ?: maxOf(gitCommitCount(), persist
 // 出正式包传 -PtestBuild=false（脚本见 build-release.sh）。
 val testBuild = (findProperty("testBuild") as String?)?.toBoolean() ?: true
 
-// 测试版版本名带构建时间，装完能一眼看出是哪一次构建。
-// CI 打 tag 时由 -PappVersionNameOverride=<tag去掉v> 传入，避免每次发版都要改源码。
-val buildStamp = SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date())
-val versionNameOverride = (findProperty("appVersionNameOverride") as String?)?.trim()?.takeIf { it.isNotEmpty() }
-val appVersionName = when {
-    versionNameOverride != null -> versionNameOverride
-    testBuild -> "5.9.7-test.$buildStamp"
-    else -> "5.9.7"
+// 正式版 versionName 的解析顺序（PR #2 的意图，改写后保留；不要再写死版本号）：
+//   1. -PappVersionNameOverride=...（CI 打 tag 时传入，优先级最高；build-apk.yml 从 tag 推导）；
+//   2. -PversionName=...（本地发版显式传入）；
+//   3. gitVersionName()：当前提交恰好打了 tag（v5.9.15 / android-v5.9.15）时返回该版本；
+//   4. 兜底 FALLBACK_RELEASE_VERSION_NAME：无 tag 构建时使用，取值必须不低于已发布正式版。
+// 只有干净的 X.Y.Z[-后缀] 才被接受；dev 形态一律回落到兜底，避免测试构建冒用正式版本号。
+// 之前这里写死 "5.9.7"，而 v5.9.15 已发布，本地正式构建会打出旧版本号、触发更新提示（H1 同类问题）。
+val fallbackReleaseVersionName = "5.9.15"
+val releaseVersionRegex = Regex("""^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$""")
+fun versionFromTagText(text: String?): String? {
+    var s = text?.trim().orEmpty()
+    if (s.startsWith("android-v")) s = s.removePrefix("android-v")
+    else if (s.startsWith("v")) s = s.removePrefix("v")
+    return s.takeIf { releaseVersionRegex.matches(it) }
 }
+fun releaseVersionName(): String {
+    versionFromTagText(findProperty("appVersionNameOverride") as String?)?.let { return it }
+    versionFromTagText(findProperty("versionName") as String?)?.let { return it }
+    val fromGit = gitVersionName()
+    if (fromGit != "1.7.0-dev") {
+        versionFromTagText(fromGit)?.let { return it }
+    }
+    return fallbackReleaseVersionName
+}
+
+// 测试版版本名带构建时间，装完能一眼看出是哪一次构建。
+val buildStamp = SimpleDateFormat("MMdd-HHmm", Locale.US).format(Date())
+val appVersionName = if (testBuild) "5.9.15-test.$buildStamp" else releaseVersionName()
 
 // 构建后把本次用到的 versionCode 落盘，供下次取 max 兜底。
 val persistVersionCode = tasks.register("persistVersionCode") {
