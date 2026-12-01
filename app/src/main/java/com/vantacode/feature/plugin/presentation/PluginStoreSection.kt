@@ -733,7 +733,7 @@ private fun PluginCategoryBar(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Percent(50)))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(
                         if (active) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.surfaceVariant

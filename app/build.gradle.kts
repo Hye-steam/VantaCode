@@ -282,6 +282,12 @@ android {
 
 
 
+    androidResources {
+        // 内置背景视频用 AssetManager.openFd() 直读，要求 asset 未压缩存放。
+        // 视频本身已是压缩格式，这里跳过再压缩不会增大包体。
+        noCompress += "mp4"
+    }
+
     packaging {
         jniLibs {
             // 必须 true：默认（false）下 .so 不解压、直接从 APK 映射，nativeLibraryDir 会是空目录，
