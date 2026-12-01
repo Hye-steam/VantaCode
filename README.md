@@ -22,7 +22,7 @@
 |---|---|---|
 | VantaCode 桌面版（Windows x64） | 1.5.4（2026-11-30） | [VantaCode-1.5.4.exe](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/desktop-v1.5.4/VantaCode-1.5.4.exe)（388.6 MiB） |
 | VantaCode 安卓版 | v5.9.7（2026-11-27） | [VantaCode-5.9.7.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.7/VantaCode-5.9.7.apk)（34.8 MiB） |
-| VantaGate 安卓版 | 2.18（2026-11-30） | [VantaGate-2.18.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-v2.18/VantaGate-2.18.apk)（23.0 MiB） |
+| VantaGate 安卓版 | 2.19（2026-11-30） | [VantaGate-2.19.apk](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-v2.19/VantaGate-2.19.apk)（23.0 MiB） |
 | VantaGate 桌面版（Windows x64） | v2.17.0（2026-11-27） | [VantaGate-2.17.0-win64.zip](https://github.com/Hye-steam/VantaCode-Desktop/releases/download/vantagate-desktop-v2.17.0/VantaGate-2.17.0-win64.zip)（302.1 MiB） |
 
 历史版本见 [DOWNLOADS.md](DOWNLOADS.md)；分支、Tag、Release 对照见 [docs/repo-guide.md](docs/repo-guide.md)。
