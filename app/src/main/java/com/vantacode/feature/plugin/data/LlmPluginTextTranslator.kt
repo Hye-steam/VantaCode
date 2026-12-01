@@ -10,6 +10,11 @@ import com.vantacode.feature.agent.domain.provider.AnthropicAdapter
 import com.vantacode.feature.agent.domain.provider.GeminiAdapter
 import com.vantacode.feature.agent.domain.provider.OpenAIAdapter
 import com.vantacode.feature.plugin.domain.PluginTextTranslator
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.security.MessageDigest
+import org.json.JSONObject
 import com.vantacode.feature.settings.data.repository.DefaultModelSettingsRepository
 import com.vantacode.feature.settings.domain.model.AIProviderConfig
 import com.vantacode.feature.settings.domain.model.ProviderType
@@ -36,9 +41,16 @@ import kotlinx.coroutines.sync.withPermit
  * 多个描述合并成一次请求：商店里几十个插件逐个翻就是几十次模型调用，
  * 按 BATCH_SIZE 合并后调用数降到约 1/5。合并后单批失败只影响这一批，
  * 其余批次照常返回。
+ *
+ * 翻译结果会持久缓存：以描述文本的 SHA-256 为 key，存在应用 cacheDir 下的
+ * `plugin_translations.json` 里（上限 500 条，超了按写入顺序淘汰最旧的）。
+ * 插件描述没变就直接命中缓存，不再发请求、不再计费；描述改了则 key 变了，
+ * 自动重新翻译。cacheDir 可能被系统在存储紧张时清理，丢了也只是重翻一次，
+ * 不写回插件索引，不影响商店数据。
  */
 @Singleton
 class LlmPluginTextTranslator @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val aiProviderRepository: AIProviderRepository,
     private val defaultModelSettingsRepository: DefaultModelSettingsRepository,
     private val openAIApi: OpenAIApi,
@@ -63,7 +75,21 @@ class LlmPluginTextTranslator @Inject constructor(
         val counter = AtomicInteger(0)
         onProgress(0, items.size)
 
-        val batches = items.chunked(BATCH_SIZE)
+        // 先查持久缓存：命中就不发请求。key 是描述文本的 SHA-256，与插件 id 无关，
+        // 同一段描述在多个插件里出现也只翻一次；描述改了 key 就变了，自动重翻。
+        loadCache()
+        val toTranslate = mutableListOf<PluginTextTranslator.Item>()
+        items.forEach { item ->
+            val cached = synchronized(cacheLock) { cache[keyFor(item.description)] }
+            if (cached != null) {
+                out[item.id] = PluginTextTranslator.Result(name = "", description = cached)
+                onProgress(counter.incrementAndGet(), items.size)
+            } else {
+                toTranslate.add(item)
+            }
+        }
+
+        val batches = toTranslate.chunked(BATCH_SIZE)
 
         // 失败条目直接跳过，保留原文。全部跑完再合并，保证 UI 回填时数据完整。
         coroutineScope {
@@ -71,12 +97,19 @@ class LlmPluginTextTranslator @Inject constructor(
                 launch(Dispatchers.IO) {
                     semaphore.withPermit {
                         val translated = translateBatchWithRetry(provider, batch)
-                        if (translated.isNotEmpty()) out.putAll(translated)
+                        if (translated.isNotEmpty()) {
+                            out.putAll(translated)
+                            translated.forEach { (id, result) ->
+                                batch.firstOrNull { it.id == id }
+                                    ?.let { putCache(it.description, result.description) }
+                            }
+                        }
                         onProgress(counter.addAndGet(batch.size), items.size)
                     }
                 }
             }
         }
+        if (toTranslate.isNotEmpty()) saveCache()
         return out
     }
 
@@ -168,6 +201,64 @@ class LlmPluginTextTranslator @Inject constructor(
         return response.content.trim().takeIf { it.isNotEmpty() }
     }
 
+    // ---- 持久翻译缓存（cacheDir/plugin_translations.json，key = 描述 SHA-256） ----
+
+    private val cache = LinkedHashMap<String, String>()
+    private val cacheLock = Any()
+    @Volatile
+    private var cacheLoaded = false
+
+    private fun cacheFile(): File = File(context.cacheDir, CACHE_FILE_NAME)
+
+    private fun keyFor(description: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(description.trim().toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun loadCache() {
+        if (cacheLoaded) return
+        synchronized(cacheLock) {
+            if (cacheLoaded) return
+            cacheLoaded = true
+            runCatching {
+                val file = cacheFile()
+                if (!file.isFile) return@runCatching
+                val json = JSONObject(file.readText())
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    cache[key] = json.optString(key)
+                }
+                while (cache.size > MAX_CACHE_ENTRIES) {
+                    cache.entries.iterator().let { it.next(); it.remove() }
+                }
+            }.onFailure { e -> FileLogger.w(TAG, "翻译缓存读取失败，忽略", e) }
+        }
+    }
+
+    private fun putCache(description: String, translated: String) {
+        synchronized(cacheLock) {
+            cache[keyFor(description)] = translated
+            while (cache.size > MAX_CACHE_ENTRIES) {
+                cache.entries.iterator().let { it.next(); it.remove() }
+            }
+        }
+    }
+
+    private fun saveCache() {
+        synchronized(cacheLock) {
+            runCatching {
+                val json = JSONObject()
+                cache.forEach { (key, value) -> json.put(key, value) }
+                val file = cacheFile()
+                val tmp = File(file.parentFile, "${file.name}.tmp")
+                tmp.writeText(json.toString())
+                if (!tmp.renameTo(file)) file.writeText(json.toString())
+            }.onFailure { e -> FileLogger.w(TAG, "翻译缓存写入失败，忽略", e) }
+        }
+    }
+
     /** 优先用默认模型；未设置时退回第一个可用供应商。 */
     private suspend fun resolveConfig(): AIProviderConfig? {
         val defaultProviderId = defaultModelSettingsRepository.getDefaultProviderId()
@@ -208,6 +299,9 @@ class LlmPluginTextTranslator @Inject constructor(
         const val BATCH_SIZE = 5
 
         const val RETRY_DELAY_MS = 1200L
+
+        const val CACHE_FILE_NAME = "plugin_translations.json"
+        const val MAX_CACHE_ENTRIES = 500
 
         val SYSTEM_PROMPT = """
             你是插件商店的翻译。把用户给出的每条英文插件描述翻译成简体中文。
