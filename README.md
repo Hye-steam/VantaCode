@@ -14,6 +14,12 @@
   <img src="https://img.shields.io/badge/Version-1.5.4-green" alt="Version 1.5.4" />
 </p>
 
+<p align="center">
+  <a href="https://github.com/Hye-steam/VantaCode-Desktop/stargazers">
+    <img src="art/star-promo-zh.webp" width="720" alt="给 VantaCode 点个 Star 吧！" />
+  </a>
+</p>
+
 ## 下载
 
 一个仓库，三个产品，最新版直链（不用从混排的 Releases 列表里翻）：
