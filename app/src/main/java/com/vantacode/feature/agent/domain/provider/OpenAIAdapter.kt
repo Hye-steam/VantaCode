@@ -895,6 +895,9 @@ class OpenAIAdapter @Inject constructor(
                             // 收进 inlineImages，由调用方转成 AgentImage（自带磁盘缓存通路）。
                             if (url != null && url.startsWith("data:image", ignoreCase = true)) {
                                 url.toAgentImageOrNull()?.let { inlineImages.add(it) }
+                                // 内联图本体已拆成附件（解码失败则直接丢弃），正文只留占位，
+                                // 不把几 MB base64 写进正文落库。
+                                text.append("\n[图片已省略]")
                             } else if (!url.isNullOrBlank()) {
                                 text.append("\n[图片：").append(url).append("]")
                             }

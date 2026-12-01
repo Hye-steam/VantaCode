@@ -1,6 +1,7 @@
 package com.vantacode.feature.plugin.presentation
 
 import android.widget.Toast
+import com.vantacode.feature.plugin.domain.PluginCategory
 import com.vantacode.feature.plugin.domain.PluginTextTranslator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -41,6 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -90,6 +94,20 @@ internal fun PluginStoreSection(
     val context = LocalContext.current
     val languageTag = currentLanguageTag()
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var selectedCategory by rememberSaveable { mutableStateOf(PluginCategory.ALL.name) }
+    val category = remember(selectedCategory) {
+        runCatching { PluginCategory.valueOf(selectedCategory) }.getOrDefault(PluginCategory.ALL)
+    }
+    // 每个插件只推导一次分类：列表会随搜索/翻译变化重算，
+    // 分类是插件自身属性，与这些无关。
+    val categoryOf = remember(state.items) {
+        state.items.associate { it.source.id + ":" + it.plugin.id to PluginCategory.of(it.plugin) }
+    }
+    // 只展示实际有插件的分类，避免点进去全是空
+    val availableCategories = remember(state.items, categoryOf) {
+        val present = categoryOf.values.toSet()
+        PluginCategory.ORDER.filter { it == PluginCategory.ALL || it in present }
+    }
 
     // 预览确认框由上层 PluginsSection 统一观察并弹出（商店页签可能不在组合中）。
     LaunchedEffect(viewModel) {
@@ -112,12 +130,19 @@ internal fun PluginStoreSection(
         viewModel.consumeTranslateHint()
     }
 
-    val filteredItems = remember(state.items, state.translations, searchQuery, languageTag) {
-        val query = searchQuery.trim().lowercase()
-        if (query.isEmpty()) {
+    val filteredItems = remember(state.items, state.translations, searchQuery, languageTag, category, categoryOf) {
+        val byCategory = if (category == PluginCategory.ALL) {
             state.items
         } else {
-            state.items.filter { item ->
+            state.items.filter {
+                categoryOf[it.source.id + ":" + it.plugin.id] == category
+            }
+        }
+        val query = searchQuery.trim().lowercase()
+        if (query.isEmpty()) {
+            byCategory
+        } else {
+            byCategory.filter { item ->
                 val translated = state.translations[item.plugin.id]?.description.orEmpty()
                 item.plugin.name.resolve(languageTag).lowercase().contains(query) ||
                     item.plugin.id.lowercase().contains(query) ||
@@ -201,6 +226,16 @@ internal fun PluginStoreSection(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
                                 placeholder = stringResource(R.string.plugins_search_placeholder),
+                                modifier = Modifier.padding(bottom = Spacing.xs)
+                            )
+                        }
+                    }
+                    if (availableCategories.size > 1) {
+                        item(key = "categories", contentType = "categories") {
+                            PluginCategoryBar(
+                                categories = availableCategories,
+                                selected = category,
+                                onSelect = { selectedCategory = it.name },
                                 modifier = Modifier.padding(bottom = Spacing.xs)
                             )
                         }
@@ -663,6 +698,48 @@ private fun PluginTranslateButton(
             Text(
                 text = stringResource(R.string.plugins_translate_action),
                 style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+/**
+ * 分类筛选栏。
+ *
+ * 只渲染实际有插件的分类（由调用方过滤），因此不会出现点进去空空如也的项。
+ * 用 LazyRow 而不是 FlowRow：分类多时一行放不下，横向滑动比换行更省竖向空间，
+ * 也不会因为换行把插件列表推下去。
+ */
+@Composable
+private fun PluginCategoryBar(
+    categories: List<PluginCategory>,
+    selected: PluginCategory,
+    onSelect: (PluginCategory) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+        contentPadding = PaddingValues(vertical = 2.dp)
+    ) {
+        items(categories, key = { it.name }) { item ->
+            val active = item == selected
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (active) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        if (active) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                    .clickable { onSelect(item) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
     }

@@ -319,7 +319,13 @@ class PluginStoreViewModel @Inject constructor(
                     client.download(retryAsset, client.rankCandidates(retryAsset), onProgress)
                 }
                 _state.update { it.copy(downloadProgress = null, downloadedBytes = null) }
-                val result = packageFile.file.inputStream().use { manager.preview(it) }
+                // 预览会把包完整读一遍，读完就没用了。不删的话 cacheDir 里
+                // 会随每次安装/更新一直累积（单包几百 KB），且从不回收。
+                val result = try {
+                    packageFile.file.inputStream().use { manager.preview(it) }
+                } finally {
+                    packageFile.file.delete()
+                }
                 when (result) {
                     is PluginPreviewResult.Ready -> {
                         val preview = result.preview

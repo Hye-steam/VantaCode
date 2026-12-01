@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [vantacode-android]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'docs-site/**'
+      - 'LICENSE'
+      - '.gitignore'
+  pull_request:
+    branches: [vantacode-android]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'docs-site/**'
+      - 'LICENSE'
+      - '.gitignore'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/vantacode-android' }}
+      - name: Grant execute permission for gradlew
+        run: chmod +x ./gradlew
+      - name: Build armsolo debug (smoke)
+        run: ./gradlew :app:assembleArmsoloDebug --stacktrace
+      - name: Run unit tests
+        run: ./gradlew :app:testArmsoloDebugUnitTest

@@ -19,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import com.vantacode.feature.settings.data.repository.BackgroundSettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -80,6 +82,7 @@ internal fun GifBackgroundView(path: String, alpha: Float, modifier: Modifier = 
 @Composable
 internal fun VideoBackgroundView(path: String, alpha: Float, modifier: Modifier = Modifier) {
     var currentSurface by remember { mutableStateOf<Surface?>(null) }
+    val context = LocalContext.current
 
     // path 或 surface 任一变化就重建 MediaPlayer
     DisposableEffect(path, currentSurface) {
@@ -87,7 +90,18 @@ internal fun VideoBackgroundView(path: String, alpha: Float, modifier: Modifier 
         if (surf != null) {
             val mp = MediaPlayer()
             runCatching {
-                mp.setDataSource(path)
+                // 内置背景用特殊前缀标记，直接从 APK 的 assets 读，
+                // 不再在私有目录里存一份同样的视频（那个文件占 18MB）。
+                val afd = if (path.startsWith(BackgroundSettingsRepository.ASSET_PREFIX)) {
+                    context.assets.openFd(path.removePrefix(BackgroundSettingsRepository.ASSET_PREFIX))
+                } else null
+                if (afd != null) {
+                    afd.use {
+                        mp.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+                    }
+                } else {
+                    mp.setDataSource(path)
+                }
                 mp.setSurface(surf)
                 mp.isLooping = true
                 mp.setVolume(0f, 0f)
