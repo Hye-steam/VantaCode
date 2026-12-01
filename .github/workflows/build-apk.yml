@@ -109,10 +109,10 @@ jobs:
             v="${{ inputs.version }}"
           else
                         case "$GITHUB_REF_NAME" in
-              android-v*) v="${GITHUB_REF_NAME#android-v}" ;;
+            android-v*) v="${GITHUB_REF_NAME#android-v}" ;;
               *) v="${GITHUB_REF_NAME#v}" ;;
             esac
-        fi
+          fi
           prev=$(tr -d '[:space:]' < version-code.txt 2>/dev/null || echo 0)
           case "$prev" in ''|*[!0-9]*) prev=0 ;; esac
           code=$((prev + 1))
