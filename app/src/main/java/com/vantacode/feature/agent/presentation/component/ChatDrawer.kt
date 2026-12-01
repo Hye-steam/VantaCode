@@ -184,10 +184,6 @@ fun ChatDrawerContent(
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onOpenSearchHit: (ChatSearchHit) -> Unit,
-    /** AI 对话页左侧抽屉里的本地服务开关（目前控制 chatgpt2api）。 */
-    serviceRunning: Boolean = false,
-    serviceBusy: Boolean = false,
-    onToggleService: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // tab 与展开状态进 saveable：大屏下侧栏收起后整棵子树会离开组合（见 MainActivity 的
@@ -383,25 +379,6 @@ fun ChatDrawerContent(
                     icon = FeatherIcons.Globe,
                     title = stringResource(R.string.browser_title),
                     onClick = onNavigateToBrowser
-                )
-                SettingsDivider()
-            }
-            if (onToggleService != null) {
-                SettingsRow(
-                    icon = FeatherIcons.Server,
-                    title = stringResource(R.string.service_switch_title),
-                    subtitle = when {
-                        serviceBusy -> stringResource(R.string.service_state_busy)
-                        serviceRunning -> stringResource(R.string.service_state_running)
-                        else -> stringResource(R.string.service_state_stopped)
-                    },
-                    trailing = {
-                        com.vantacode.core.ui.AppSwitch(
-                            checked = serviceRunning,
-                            enabled = !serviceBusy,
-                            onCheckedChange = { onToggleService(it) }
-                        )
-                    }
                 )
                 SettingsDivider()
             }
