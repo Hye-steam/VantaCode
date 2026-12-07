@@ -61,7 +61,13 @@ data class AgentMessageEntity(
     val cachedInputTokens: Int = 0,
     @ColumnInfo(defaultValue = "0")
     val isContextExcluded: Boolean = false,
-    val compactedBySummaryId: String? = null
+    val compactedBySummaryId: String? = null,
+    // 语音条：音频文件绝对路径。仅 USER/ASSISTANT 行可能非空。
+    val audioPath: String? = null,
+    // 音频时长（毫秒），气泡上显示「12″」用。
+    val audioDurationMs: Long? = null,
+    // 波形采样：逗号分隔的 0-100 整数。录音时算好落库，列表滚动不重读文件。
+    val audioWaveform: String? = null
 ) {
     fun toUIMessage(): AgentUIMessage {
         val roleEnum = MessageRole.valueOf(role)
@@ -76,6 +82,12 @@ data class AgentMessageEntity(
             reasoning = reasoning,
             attachments = decodeAttachments(attachmentsJson),
             quotedMessageId = quotedMessageId,
+            audioPath = audioPath,
+            audioDurationMs = audioDurationMs,
+            audioWaveform = audioWaveform
+                ?.split(',')
+                ?.mapNotNull { it.trim().toFloatOrNull()?.div(100f) }
+                .orEmpty(),
             isCompactionMarker = isCompactionMarker,
             isContextSummary = isContextSummary,
             isCompactionFailure = roleEnum == MessageRole.TOOL && toolName == COMPACTION_FAILURE_TOOL_NAME,

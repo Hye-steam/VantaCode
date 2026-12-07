@@ -234,7 +234,11 @@ data class AgentMessageDto(
     val isContextExcluded: Boolean = false,
     val compactedBySummaryId: String? = null,
     /** 引用回复的目标消息 id；旧备份没有这个字段，默认 null 即可。 */
-    val quotedMessageId: String? = null
+    val quotedMessageId: String? = null,
+    /** 语音条：音频文件路径。备份包里音频不进包，恢复后此字段指向的路径可能不存在。 */
+    val audioPath: String? = null,
+    val audioDurationMs: Long? = null,
+    val audioWaveform: String? = null
 )
 
 @Serializable

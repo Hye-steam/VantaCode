@@ -1764,7 +1764,11 @@ class AIAgentViewModel @Inject constructor(
         persistUserMessage: Boolean = true,
         targetSessionId: String? = null,
         /** 引用回复的目标消息 id；仅用于 UI 渲染，不进模型上下文。 */
-        quotedMessageId: String? = null
+        quotedMessageId: String? = null,
+        /** 语音条：音频文件路径、时长与波形。非 null 时这一轮是一条语音消息。 */
+        audioPath: String? = null,
+        audioDurationMs: Long? = null,
+        audioWaveform: String? = null
     ) {
         val sid = targetSessionId ?: _currentSessionId.value
         val isCurrentRunning = sid != null &&
@@ -1781,7 +1785,10 @@ class AIAgentViewModel @Inject constructor(
                 inputAttachments = inputAttachments,
                 isAutoTrigger = isAutoTrigger,
                 persistUserMessage = persistUserMessage,
-                quotedMessageId = quotedMessageId
+                quotedMessageId = quotedMessageId,
+                audioPath = audioPath,
+                audioDurationMs = audioDurationMs,
+                audioWaveform = audioWaveform
             )
             val currentList = _queuedRequests.value[sid] ?: emptyList()
             _queuedRequests.value = _queuedRequests.value + (sid to (currentList + req))
@@ -1797,7 +1804,10 @@ class AIAgentViewModel @Inject constructor(
                 targetSessionId = sid,
                 isAutoTrigger = isAutoTrigger,
                 persistUserMessage = persistUserMessage,
-                quotedMessageId = quotedMessageId
+                quotedMessageId = quotedMessageId,
+                audioPath = audioPath,
+                audioDurationMs = audioDurationMs,
+                audioWaveform = audioWaveform
             )
         }
     }
@@ -1923,6 +1933,10 @@ class AIAgentViewModel @Inject constructor(
         persistUserMessage: Boolean = true,
         /** 引用回复的目标消息 id；仅用于 UI 渲染，不进模型上下文。 */
         quotedMessageId: String? = null,
+        /** 语音条：音频文件路径、时长与波形。 */
+        audioPath: String? = null,
+        audioDurationMs: Long? = null,
+        audioWaveform: String? = null,
         /** 子代理等场景：已预设会话标题，跳过首条消息的标题推导/生成，保留预设标题。 */
         skipTitleUpdate: Boolean = false,
         notificationSeqs: List<Long> = emptyList()
@@ -1996,11 +2010,13 @@ class AIAgentViewModel @Inject constructor(
             } else if (!isAutoTrigger) {
                 if (notificationSeqs.isEmpty()) {
                     messagePersistenceUseCase.persist(sessionId, MessageRole.USER, request, id = userMsgId,
-                        attachments = inputAttachments, quotedMessageId = quotedMessageId)
+                        attachments = inputAttachments, quotedMessageId = quotedMessageId,
+                        audioPath = audioPath, audioDurationMs = audioDurationMs, audioWaveform = audioWaveform)
                 } else {
                     withContext(kotlinx.coroutines.NonCancellable) {
                         messagePersistenceUseCase.persist(sessionId, MessageRole.USER, request, id = userMsgId,
-                            attachments = inputAttachments, quotedMessageId = quotedMessageId)
+                            attachments = inputAttachments, quotedMessageId = quotedMessageId,
+                            audioPath = audioPath, audioDurationMs = audioDurationMs, audioWaveform = audioWaveform)
                         agentNotificationCenter.ack(sessionId, notificationSeqs)
                     }
                 }

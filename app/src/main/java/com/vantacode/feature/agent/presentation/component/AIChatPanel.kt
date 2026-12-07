@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -773,6 +774,72 @@ fun AIChatPanel(
     var pendingAttachments by remember { mutableStateOf<List<PendingUploadAttachment>>(emptyList()) }
     // 引用回复：当前待引用的消息。发送后清空，切换会话也清空（引用只在同一会话内成立）。
     var quotedMessage by remember(currentSessionId) { mutableStateOf<AgentUIMessage?>(null) }
+    // 语音条：单个播放器实例（全局只允许一条在响），状态提到这里让所有气泡共享。
+    val voicePlayer = remember { com.vantacode.feature.agent.presentation.voice.VoicePlayer() }
+    var playingAudioPath by remember { mutableStateOf<String?>(null) }
+    var audioProgress by remember { mutableStateOf(0f) }
+    DisposableEffect(Unit) {
+        onDispose { voicePlayer.stop() }
+    }
+    // 语音条录音：录音器、是否在录、当前振幅、波形采样器
+    val voiceRecorder = remember { com.vantacode.feature.agent.presentation.voice.VoiceRecorder(context) }
+    var voiceRecording by remember { mutableStateOf(false) }
+    var voiceAmplitude by remember { mutableStateOf(0f) }
+    var voiceSampler = remember { com.vantacode.feature.agent.presentation.voice.WaveformSampler() }
+    // 已录好但还没发出的语音条
+    var pendingVoice by remember { mutableStateOf<PendingVoice?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { voiceRecorder.cancel() }
+    }
+    // 录音权限：首次按住时申请，拒绝后不再弹（由 Toast 告知）
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            Toast.makeText(context, context.getString(R.string.chat_voice_permission_denied), Toast.LENGTH_SHORT).show()
+        }
+    }
+    val startRecording: () -> Unit = {
+        val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            audioPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        } else if (voiceRecorder.start()) {
+            voiceSampler = com.vantacode.feature.agent.presentation.voice.WaveformSampler()
+            voiceRecording = true
+            voiceAmplitude = 0f
+        } else {
+            Toast.makeText(context, "录音启动失败，请检查麦克风是否被占用", Toast.LENGTH_SHORT).show()
+        }
+    }
+    // 录音中轮询振幅（MediaRecorder 没有回调），用于界面电平反馈与波形采样
+    LaunchedEffect(voiceRecording) {
+        if (!voiceRecording) return@LaunchedEffect
+        while (true) {
+            val amp = voiceRecorder.amplitude()
+            voiceAmplitude = amp
+            voiceSampler.add(amp)
+            kotlinx.coroutines.delay(60)
+        }
+    }
+    val stopRecording: () -> Unit = {
+        if (!voiceRecording) {
+            // 权限申请刚返回时用户已松手，忽略
+        } else {
+            voiceRecording = false
+            voiceAmplitude = 0f
+            val audio = voiceRecorder.stop(cancelled = false)
+            if (audio != null) {
+                // 录音文件路径与波形先存下来，等用户点发送时才落库
+                pendingVoice = PendingVoice(
+                    path = audio.file.absolutePath,
+                    durationMs = audio.durationMs,
+                    waveform = voiceSampler.encode()
+                )
+            }
+        }
+    }
     var uploadingCount by remember { mutableStateOf(0) }
     var messageForMenu by remember { mutableStateOf<AgentUIMessage?>(null) }
     var editingMessage by remember { mutableStateOf<AgentUIMessage?>(null) }
@@ -1388,7 +1455,7 @@ fun AIChatPanel(
 
     val sendMessage: () -> Unit = {
         val text = inputText.trim()
-        if (text.isNotEmpty() || pendingAttachments.isNotEmpty()) {
+        if (text.isNotEmpty() || pendingAttachments.isNotEmpty() || pendingVoice != null) {
             val attachments = pendingAttachments
             val modelSupportsVision = activeModelMetadata?.supportsVision == true
             val promptAttachments = if (modelSupportsVision) attachments.filterNot { it.isImage } else attachments
@@ -1404,11 +1471,15 @@ fun AIChatPanel(
                 projectRoot = projectRoot,
                 inputImages = images,
                 inputAttachments = attachments.toAgentAttachments(),
-                quotedMessageId = quotedMessage?.id
+                quotedMessageId = quotedMessage?.id,
+                audioPath = pendingVoice?.path,
+                audioDurationMs = pendingVoice?.durationMs,
+                audioWaveform = pendingVoice?.waveform
             )
             viewModel.clearInputDraft()
             pendingAttachments = emptyList()
             quotedMessage = null
+            pendingVoice = null
             followBottom = true
             scope.launch {
                 kotlinx.coroutines.delay(0)
@@ -1562,6 +1633,29 @@ fun AIChatPanel(
                     quotedPreview = message.quotedMessageId?.let { quotedPreviews[it] },
                     onQuotedClick = { targetId ->
                         viewModel.requestScrollToMessage(targetId)
+                    },
+                    voicePlaying = message.audioPath != null && playingAudioPath == message.audioPath,
+                    voiceProgress = if (playingAudioPath == message.audioPath) audioProgress else 0f,
+                    onVoiceToggle = {
+                        val path = message.audioPath
+                        if (path != null) {
+                            if (playingAudioPath == path) {
+                                voicePlayer.stop()
+                                playingAudioPath = null
+                                audioProgress = 0f
+                            } else {
+                                audioProgress = 0f
+                                playingAudioPath = path
+                                voicePlayer.toggle(
+                                    path = path,
+                                    onProgress = { p -> audioProgress = p },
+                                    onFinish = {
+                                        playingAudioPath = null
+                                        audioProgress = 0f
+                                    }
+                                )
+                            }
+                        }
                     },
                     onMoreClick = { messageForMenu = it },
                     toolExpandedOverride = toolGroupOverrideSnapshot[message.id],
@@ -1863,8 +1957,55 @@ fun AIChatPanel(
                 }
             }
 
+            // 待发语音条：录好但还没发出去，可试听、可删除
+            AnimatedVisibility(
+                visible = pendingVoice != null,
+                modifier = Modifier.graphicsLayer { alpha = floatingPanelAlpha },
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                pendingVoice?.let { voice ->
+                    PendingVoicePreview(
+                        path = voice.path,
+                        durationMs = voice.durationMs,
+                        waveform = voice.waveform
+                            .split(',')
+                            .mapNotNull { it.trim().toFloatOrNull()?.div(100f) },
+                        playing = playingAudioPath == voice.path,
+                        progress = if (playingAudioPath == voice.path) audioProgress else 0f,
+                        onToggle = {
+                            if (playingAudioPath == voice.path) {
+                                voicePlayer.stop()
+                                playingAudioPath = null
+                                audioProgress = 0f
+                            } else {
+                                audioProgress = 0f
+                                playingAudioPath = voice.path
+                                voicePlayer.toggle(
+                                    path = voice.path,
+                                    onProgress = { p -> audioProgress = p },
+                                    onFinish = {
+                                        playingAudioPath = null
+                                        audioProgress = 0f
+                                    }
+                                )
+                            }
+                        },
+                        onClear = {
+                            voicePlayer.stop()
+                            playingAudioPath = null
+                            voiceRecorder.deleteFile(voice.path)
+                            pendingVoice = null
+                        }
+                    )
+                }
+            }
+
             ChatInputBar(
                 voiceInput = voiceInput,
+                onVoiceRecordStart = startRecording,
+                onVoiceRecordStop = stopRecording,
+                voiceRecording = voiceRecording,
                 value = inputText,
                 onValueChange = viewModel::updateInputDraft,
                 onSend = sendMessage,
@@ -2163,3 +2304,16 @@ private fun ScrollToBottomButton(
     }
 }
 
+
+/**
+ * 已录好但尚未发出的语音条。
+ *
+ * 录音结束时先暂存在这里，用户点发送才落库——录完直接发的话，
+ * 用户想补一段文字或改主意就没有余地了。
+ */
+private data class PendingVoice(
+    val path: String,
+    val durationMs: Long,
+    /** 逗号分隔的 0-100 波形串，与库里存的格式一致。 */
+    val waveform: String
+)

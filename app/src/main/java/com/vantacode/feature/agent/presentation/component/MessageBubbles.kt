@@ -218,6 +218,12 @@ internal fun AgentMessageItem(
     quotedPreview: String? = null,
     /** 点引用块：跳回原消息。null 表示不响应。 */
     onQuotedClick: ((String) -> Unit)? = null,
+    /** 语音条：当前这条是否正在播放。 */
+    voicePlaying: Boolean = false,
+    /** 语音条：播放进度 0..1。 */
+    voiceProgress: Float = 0f,
+    /** 语音条：点击播放/停止。 */
+    onVoiceToggle: (() -> Unit)? = null,
     onMoreClick: ((AgentUIMessage) -> Unit)? = null,
     onToolToggle: (() -> Unit)? = null,
     /** 工具行展开态的持久化覆盖（null = 尚未手动开关过，按内容类型取默认）；见 [ToolMessageBody]。 */
@@ -383,11 +389,29 @@ internal fun AgentMessageItem(
                                                 )
                                                 Spacer(Modifier.height(Spacing.xs))
                                             }
-                                            Text(
-                                                text = message.content,
-                                                color = chatUserBubbleTextColor(),
-                                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp)
-                                            )
+                                            // 语音条：有声则先展示波形，正文（转写文本）跟在后面
+                                            val audio = message.audioPath
+                                            if (audio != null) {
+                                                VoiceNoteContent(
+                                                    waveform = message.audioWaveform,
+                                                    durationMs = message.audioDurationMs ?: 0L,
+                                                    playing = voicePlaying,
+                                                    progress = voiceProgress,
+                                                    tint = chatUserBubbleTextColor(),
+                                                    onToggle = { onVoiceToggle?.invoke() },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                if (message.content.isNotBlank()) {
+                                                    Spacer(Modifier.height(Spacing.xs))
+                                                }
+                                            }
+                                            if (message.content.isNotBlank()) {
+                                                Text(
+                                                    text = message.content,
+                                                    color = chatUserBubbleTextColor(),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -862,7 +862,10 @@ class BackupManagerImpl @Inject constructor(
         thinkingBlocksJson = thinkingBlocksJson,
         isContextExcluded = isContextExcluded,
         compactedBySummaryId = compactedBySummaryId,
-        quotedMessageId = quotedMessageId
+        quotedMessageId = quotedMessageId,
+        audioPath = audioPath,
+        audioDurationMs = audioDurationMs,
+        audioWaveform = audioWaveform
     )
 
     private fun AgentMessageDto.toEntity(): AgentMessageEntity {
@@ -889,6 +892,9 @@ class BackupManagerImpl @Inject constructor(
             attachmentsJson = attachmentsJson,
             // 备份恢复也把引用关系带回来，否则恢复后的消息会丢掉引用块
             quotedMessageId = quotedMessageId,
+            audioPath = audioPath,
+            audioDurationMs = audioDurationMs,
+            audioWaveform = audioWaveform,
             isCompacted = isCompacted && !excluded,
             isContextSummary = summary,
             isCompactionMarker = isCompactionMarker,
