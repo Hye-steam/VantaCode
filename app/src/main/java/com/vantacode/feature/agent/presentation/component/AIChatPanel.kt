@@ -701,6 +701,16 @@ fun AIChatPanel(
     val sessionLastInputTokens = currentSession?.lastInputTokens ?: 0
     val contextUsages by viewModel.contextUsages.collectAsStateWithLifecycle()
     val messagesReady = messagesState.loaded && messagesState.sessionId == currentSessionId
+    // 引用消息 id → 摘录文本。只在需要时算，消息多时避免每条气泡都扫一遍列表。
+    val quotedPreviews = remember(messages) {
+        messages.filter { it.quotedMessageId != null }
+            .mapNotNull { it.quotedMessageId }
+            .toSet()
+            .associateWith { id ->
+                messages.firstOrNull { it.id == id }?.content?.replace(Regex("\\s+"), " ")?.trim()
+            }
+            .filterValues { !it.isNullOrBlank() }
+    }
     val runningTool by viewModel.runningTool.collectAsStateWithLifecycle()
     val isCompacting by viewModel.isCompacting.collectAsStateWithLifecycle()
     val retryState by viewModel.retryState.collectAsStateWithLifecycle()
@@ -761,6 +771,8 @@ fun AIChatPanel(
         if (inputText == "/") viewModel.refreshSlashCommands()
     }
     var pendingAttachments by remember { mutableStateOf<List<PendingUploadAttachment>>(emptyList()) }
+    // 引用回复：当前待引用的消息。发送后清空，切换会话也清空（引用只在同一会话内成立）。
+    var quotedMessage by remember(currentSessionId) { mutableStateOf<AgentUIMessage?>(null) }
     var uploadingCount by remember { mutableStateOf(0) }
     var messageForMenu by remember { mutableStateOf<AgentUIMessage?>(null) }
     var editingMessage by remember { mutableStateOf<AgentUIMessage?>(null) }
@@ -1391,10 +1403,12 @@ fun AIChatPanel(
                 selectedCode = selectedCode,
                 projectRoot = projectRoot,
                 inputImages = images,
-                inputAttachments = attachments.toAgentAttachments()
+                inputAttachments = attachments.toAgentAttachments(),
+                quotedMessageId = quotedMessage?.id
             )
             viewModel.clearInputDraft()
             pendingAttachments = emptyList()
+            quotedMessage = null
             followBottom = true
             scope.launch {
                 kotlinx.coroutines.delay(0)
@@ -1544,6 +1558,11 @@ fun AIChatPanel(
                     reasoningVisible = item.reasoningVisible,
                     contentPadding = if (item.groupMember) ToolGroupMemberPadding else PaddingValues(0.dp),
                     onRewindClick = { viewModel.openRewindMenu(it) },
+                    onQuoteClick = { quotedMessage = it },
+                    quotedPreview = message.quotedMessageId?.let { quotedPreviews[it] },
+                    onQuotedClick = { targetId ->
+                        viewModel.requestScrollToMessage(targetId)
+                    },
                     onMoreClick = { messageForMenu = it },
                     toolExpandedOverride = toolGroupOverrideSnapshot[message.id],
                     onToolExpandedChange = { isExpanded -> viewModel.setToolExpanded(message.id, isExpanded) },
@@ -1828,6 +1847,21 @@ fun AIChatPanel(
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }
             ).takeIf { it.isAvailable }
+
+            // 引用预览条：选择引用后出现在输入框上方，点右侧 × 取消。
+            AnimatedVisibility(
+                visible = quotedMessage != null,
+                modifier = Modifier.graphicsLayer { alpha = floatingPanelAlpha },
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
+            ) {
+                quotedMessage?.let { target ->
+                    QuotedInputPreview(
+                        text = target.content.replace(Regex("\\s+"), " ").trim(),
+                        onClear = { quotedMessage = null }
+                    )
+                }
+            }
 
             ChatInputBar(
                 voiceInput = voiceInput,

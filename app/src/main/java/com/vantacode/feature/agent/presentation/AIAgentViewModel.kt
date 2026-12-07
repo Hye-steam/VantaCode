@@ -485,6 +485,31 @@ class AIAgentViewModel @Inject constructor(
         _pendingScrollMessage.value = null
     }
 
+    /**
+     * 跳到当前会话里指定消息（引用块点击）。
+     *
+     * 与搜索命中不同：目标就在本会话，不用跨会话切换，也不用拉时间戳之前的全部消息，
+     * 但目标可能已被分页截掉，所以同样把 limit 抬到能盖住它的量。
+     */
+    fun requestScrollToMessage(messageId: String) {
+        val sid = _currentSessionId.value ?: return
+        viewModelScope.launch {
+            val timestamp = withContext(Dispatchers.IO) {
+                runCatching { agentMessageDao.getMessageById(messageId)?.timestamp }.getOrNull()
+            }
+            if (timestamp != null) {
+                val needed = withContext(Dispatchers.IO) {
+                    agentMessageDao.countMessagesFromTimestamp(sid, timestamp)
+                } + messageLimitMargin
+                val current = _messageLimit.value[sid] ?: defaultLimit
+                if (needed > current) {
+                    _messageLimit.value = _messageLimit.value + (sid to needed)
+                }
+            }
+            _pendingScrollMessage.value = sid to messageId
+        }
+    }
+
     /** 转义 LIKE 通配符，配合 SQL 里的 ESCAPE '!'（转义字符本身需最先处理）。 */
     private fun escapeLike(raw: String): String =
         raw.replace("!", "!!").replace("%", "!%").replace("_", "!_")
@@ -1737,7 +1762,9 @@ class AIAgentViewModel @Inject constructor(
         inputAttachments: List<AgentAttachment> = emptyList(),
         isAutoTrigger: Boolean = false,
         persistUserMessage: Boolean = true,
-        targetSessionId: String? = null
+        targetSessionId: String? = null,
+        /** 引用回复的目标消息 id；仅用于 UI 渲染，不进模型上下文。 */
+        quotedMessageId: String? = null
     ) {
         val sid = targetSessionId ?: _currentSessionId.value
         val isCurrentRunning = sid != null &&
@@ -1753,7 +1780,8 @@ class AIAgentViewModel @Inject constructor(
                 inputImages = inputImages,
                 inputAttachments = inputAttachments,
                 isAutoTrigger = isAutoTrigger,
-                persistUserMessage = persistUserMessage
+                persistUserMessage = persistUserMessage,
+                quotedMessageId = quotedMessageId
             )
             val currentList = _queuedRequests.value[sid] ?: emptyList()
             _queuedRequests.value = _queuedRequests.value + (sid to (currentList + req))
@@ -1768,7 +1796,8 @@ class AIAgentViewModel @Inject constructor(
                 inputAttachments = inputAttachments,
                 targetSessionId = sid,
                 isAutoTrigger = isAutoTrigger,
-                persistUserMessage = persistUserMessage
+                persistUserMessage = persistUserMessage,
+                quotedMessageId = quotedMessageId
             )
         }
     }
@@ -1892,6 +1921,8 @@ class AIAgentViewModel @Inject constructor(
         targetSessionId: String? = null,
         isAutoTrigger: Boolean = false,
         persistUserMessage: Boolean = true,
+        /** 引用回复的目标消息 id；仅用于 UI 渲染，不进模型上下文。 */
+        quotedMessageId: String? = null,
         /** 子代理等场景：已预设会话标题，跳过首条消息的标题推导/生成，保留预设标题。 */
         skipTitleUpdate: Boolean = false,
         notificationSeqs: List<Long> = emptyList()
@@ -1964,10 +1995,12 @@ class AIAgentViewModel @Inject constructor(
                 // 目标续跑等内部轮次：不落库、不建检查点，仅把指令作为本轮用户消息发给模型。
             } else if (!isAutoTrigger) {
                 if (notificationSeqs.isEmpty()) {
-                    messagePersistenceUseCase.persist(sessionId, MessageRole.USER, request, id = userMsgId, attachments = inputAttachments)
+                    messagePersistenceUseCase.persist(sessionId, MessageRole.USER, request, id = userMsgId,
+                        attachments = inputAttachments, quotedMessageId = quotedMessageId)
                 } else {
                     withContext(kotlinx.coroutines.NonCancellable) {
-                        messagePersistenceUseCase.persist(sessionId, MessageRole.USER, request, id = userMsgId, attachments = inputAttachments)
+                        messagePersistenceUseCase.persist(sessionId, MessageRole.USER, request, id = userMsgId,
+                            attachments = inputAttachments, quotedMessageId = quotedMessageId)
                         agentNotificationCenter.ack(sessionId, notificationSeqs)
                     }
                 }

@@ -38,6 +38,13 @@ data class AgentMessageEntity(
     val signature: String? = null,
     // 仅 USER 行：用户上传附件的展示元数据。内部模型提示仍不落入 content。
     val attachmentsJson: String? = null,
+    /**
+     * 仅 USER 行：引用的那条消息 id。
+     *
+     * 只用于 UI 渲染引用块，不进模型上下文——被引用的消息本来就在历史里，
+     * 再塞一份等于重复喂 token。
+     */
+    val quotedMessageId: String? = null,
     /** 该消息已被上下文压缩归入摘要，不应再参与上下文回放或 UI 展示。默认 false。 */
     val isCompacted: Boolean = false,
     /** 上下文压缩生成的内部摘要：参与模型回放，但不作为普通聊天气泡展示。 */
@@ -68,6 +75,7 @@ data class AgentMessageEntity(
             isError = isError,
             reasoning = reasoning,
             attachments = decodeAttachments(attachmentsJson),
+            quotedMessageId = quotedMessageId,
             isCompactionMarker = isCompactionMarker,
             isContextSummary = isContextSummary,
             isCompactionFailure = roleEnum == MessageRole.TOOL && toolName == COMPACTION_FAILURE_TOOL_NAME,

@@ -208,6 +208,15 @@ internal fun AgentMessageItem(
     liveOutput: String? = null,
     markdownCache: MarkdownRenderCache? = null,
     onRewindClick: ((String) -> Unit)? = null,
+    /** 点「引用」：把这条消息设为待引用的目标。null 表示当前场景不支持引用。 */
+    onQuoteClick: ((AgentUIMessage) -> Unit)? = null,
+    /**
+     * 已解析的引用内容（引用消息 id → 摘录文本）。
+     * 由调用方查好传进来，避免气泡层直接碰数据库。
+     */
+    quotedPreview: String? = null,
+    /** 点引用块：跳回原消息。null 表示不响应。 */
+    onQuotedClick: ((String) -> Unit)? = null,
     onMoreClick: ((AgentUIMessage) -> Unit)? = null,
     onToolToggle: (() -> Unit)? = null,
     /** 工具行展开态的持久化覆盖（null = 尚未手动开关过，按内容类型取默认）；见 [ToolMessageBody]。 */
@@ -360,12 +369,25 @@ internal fun AgentMessageItem(
                                             backgroundColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.24f),
                                         )
                                     ) {
-                                        Text(
-                                            text = message.content,
-                                            color = chatUserBubbleTextColor(),
-                                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                                        Column(
                                             modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                                        )
+                                        ) {
+                                            // 引用块：左侧竖线 + 缩略，点击跳回原消息
+                                            if (!quotedPreview.isNullOrBlank()) {
+                                                QuotedBlock(
+                                                    text = quotedPreview,
+                                                    onClick = message.quotedMessageId?.let { id ->
+                                                        { onQuotedClick?.invoke(id) }
+                                                    }
+                                                )
+                                                Spacer(Modifier.height(Spacing.xs))
+                                            }
+                                            Text(
+                                                text = message.content,
+                                                color = chatUserBubbleTextColor(),
+                                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -489,6 +511,14 @@ internal fun AgentMessageItem(
                         if (isUser && actionsVisible) {
                             if (emitted) Spacer(Modifier.width(Spacing.xs))
                             if (hasContent) copyButton()
+                            if (onQuoteClick != null && hasContent) {
+                                MessageActionIconButton(
+                                    icon = FeatherIcons.MessageSquare,
+                                    contentDescription = "引用",
+                                    tint = iconTint,
+                                    onClick = { onQuoteClick(message) }
+                                )
+                            }
                             if (onRewindClick != null) {
                                 MessageActionIconButton(
                                     icon = FeatherIcons.RotateCcw,
@@ -610,14 +640,48 @@ internal fun TurnCollapseHeader(
     }
 }
 
+/**
+ * 引用块：气泡内左侧竖线 + 2 行缩略。
+ *
+ * 用竖线而不是色块包裹，是因为用户气泡本身已经有一层底色，
+ * 再套一块半透明背景会变成双层色差，观感脏。
+ */
+@Composable
+private fun QuotedBlock(
+    text: String,
+    onClick: (() -> Unit)? = null
+) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .let { if (onClick != null) it.clickable { onClick() } else it }
+    ) {
+        Box(
+            modifier = Modifier
+                .width(2.dp)
+                .heightIn(min = 28.dp)
+                .background(color.copy(alpha = 0.35f), RoundedCornerShape(1.dp))
+        )
+        Spacer(Modifier.width(Spacing.xs))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = color.copy(alpha = 0.85f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 @Composable
 private fun MessageActionIconButton(
     icon: ImageVector,
     contentDescription: String,
     tint: Color,
     onClick: () -> Unit
-) {
-    // 视觉仍是 24dp，不改变行高；minimumInteractiveComponentSize 只扩大可点范围，
+) {    // 视觉仍是 24dp，不改变行高；minimumInteractiveComponentSize 只扩大可点范围，
     // 让 14dp 的小图标也满足 48dp 触控热区（单手操作时不容易点空）。
     IconButton(
         onClick = onClick,

@@ -101,7 +101,9 @@ class MessagePersistenceUseCase @Inject constructor(
         outputTokens: Int = 0,
         cachedInputTokens: Int = 0,
         isCompacted: Boolean = false,
-        isContextExcluded: Boolean = false
+        isContextExcluded: Boolean = false,
+        /** 仅 USER：引用回复的目标消息 id。 */
+        quotedMessageId: String? = null
     ) {
         agentMessageDao.insert(
             AgentMessageEntity(
@@ -123,7 +125,8 @@ class MessagePersistenceUseCase @Inject constructor(
                 outputTokens = outputTokens,
                 cachedInputTokens = cachedInputTokens,
                 isCompacted = isCompacted,
-                isContextExcluded = isContextExcluded
+                isContextExcluded = isContextExcluded,
+                quotedMessageId = quotedMessageId
             )
         )
     }

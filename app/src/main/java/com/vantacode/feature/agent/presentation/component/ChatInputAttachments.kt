@@ -425,10 +425,64 @@ private fun FileAttachmentPreview(attachment: PendingUploadAttachment) {
     }
 }
 
+/**
+ * 输入框上方的引用预览条。
+ *
+ * 只显示一行缩略 + 可取消：引用的内容本身在气泡里已完整展示，
+ * 输入阶段只需要确认「引对了没」，不需要再看一遍全文。
+ */
+@Composable
+internal fun QuotedInputPreview(
+    text: String,
+    onClear: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(Radius.md)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = Spacing.md, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(2.dp)
+                    .height(16.dp)
+                    .background(
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        RoundedCornerShape(1.dp)
+                    )
+            )
+            Spacer(Modifier.width(Spacing.sm))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = onClear,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = FeatherIcons.X,
+                    contentDescription = "取消引用",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    }
+}
+
 /** 上传进行中的提示条：大文件传输耗时较久，没有反馈会像卡死。 */
 @Composable
-internal fun UploadingBanner(count: Int) {
-    Surface(
+internal fun UploadingBanner(count: Int) {    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = Spacing.lg, vertical = Spacing.xs),

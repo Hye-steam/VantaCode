@@ -138,6 +138,8 @@ data class AgentUIMessage(
     val content: String,
     val timestamp: Long = System.currentTimeMillis(),
     val attachments: List<AgentAttachment> = emptyList(),
+    /** 仅 USER 消息：引用回复的目标消息 id；null 表示无引用。 */
+    val quotedMessageId: String? = null,
     // 仅 TOOL 消息：渲染用，不参与上下文回放。
     val toolName: String? = null,
     // 仅 TOOL 消息：本次调用传入的参数（JSON 文本），渲染「执行的指令」用。
@@ -271,7 +273,9 @@ data class QueuedRequest(
     val inputAttachments: List<AgentAttachment> = emptyList(),
     val isAutoTrigger: Boolean = false,
     /** 是否把本轮用户消息落库；goal 续跑等内部轮次置 false，避免污染会话历史。 */
-    val persistUserMessage: Boolean = true
+    val persistUserMessage: Boolean = true,
+    /** 引用回复的目标消息 id；仅用于 UI 渲染，不进模型上下文。 */
+    val quotedMessageId: String? = null
 )
 
 /** 会话级持续目标（goal）的 UI 快照：文本、状态与已续跑轮数。 */
