@@ -8,6 +8,7 @@ import com.vantacode.feature.agent.domain.tool.ToolParameter
 import com.vantacode.feature.agent.domain.tool.ToolPermissionPolicy
 import com.vantacode.feature.agent.domain.tool.ToolResult
 import com.vantacode.feature.agent.data.local.dao.AgentMessageDao
+import com.vantacode.feature.agent.data.local.entity.AgentMessageEntity
 import com.vantacode.feature.agent.data.local.dao.ChatSessionDao
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -46,38 +47,39 @@ class ReadSessionTool @Inject constructor(
         "读取当前工作区的历史会话内容。用于：参考旧会话的结论继续工作、把某个会话里的任务搬到当前会话执行。" +
             "默认 summary 模式先看概览；需要细节再用 recent 读最近几轮，或用 search 精确找消息。"
 
-    override val parameters: List<ToolParameter> = listOf(
-        ToolParameter(
+    override val parameters: Map<String, ToolParameter> = mapOf(
+        "mode" to ToolParameter(
             name = "mode",
             type = ParameterType.STRING,
             description = "读取模式：summary（概览，默认）/ recent（最近 N 轮全文）/ search（按关键词找）",
+            enum = listOf("summary", "recent", "search"),
             required = false
         ),
-        ToolParameter(
+        "sessionId" to ToolParameter(
             name = "sessionId",
             type = ParameterType.STRING,
             description = "指定会话 id。省略则按 query 搜索会话标题",
             required = false
         ),
-        ToolParameter(
+        "query" to ToolParameter(
             name = "query",
             type = ParameterType.STRING,
             description = "按标题关键词找会话（不区分大小写）。sessionId 与 query 至少给一个",
             required = false
         ),
-        ToolParameter(
+        "limit" to ToolParameter(
             name = "limit",
             type = ParameterType.INTEGER,
             description = "recent 模式读最近多少条消息，默认 20，上限 100",
             required = false
         ),
-        ToolParameter(
+        "keyword" to ToolParameter(
             name = "keyword",
             type = ParameterType.STRING,
             description = "search 模式要查找的关键词（不区分大小写）",
             required = false
         ),
-        ToolParameter(
+        "excludePatterns" to ToolParameter(
             name = "excludePatterns",
             type = ParameterType.STRING,
             description = "可选。正则，命中的行会被替换成 [已过滤]。不传则原样返回",
@@ -152,7 +154,7 @@ class ReadSessionTool @Inject constructor(
     }
 
     /** 概览：让模型快速判断这个会话跟自己要干的事有没有关系。 */
-    private fun buildSummary(title: String, messages: List<com.vantacode.feature.agent.data.local.entity.AgentMessageEntity>): String {
+    private fun buildSummary(title: String, messages: List<AgentMessageEntity>): String {
         val userMsgs = messages.filter { it.role == "user" }
         val aiMsgs = messages.filter { it.role == "assistant" }
         return buildString {
@@ -176,7 +178,7 @@ class ReadSessionTool @Inject constructor(
     /** 最近 N 条全文：用于「接着上次继续」。 */
     private fun buildRecent(
         title: String,
-        messages: List<com.vantacode.feature.agent.data.local.entity.AgentMessageEntity>,
+        messages: List<AgentMessageEntity>,
         limit: Int
     ): String {
         val tail = messages.takeLast(limit)
@@ -198,7 +200,7 @@ class ReadSessionTool @Inject constructor(
     /** 关键词查找：命中处前后各 200 字，避免返回整条超长消息。 */
     private fun buildSearch(
         title: String,
-        messages: List<com.vantacode.feature.agent.data.local.entity.AgentMessageEntity>,
+        messages: List<AgentMessageEntity>,
         keyword: String,
         limit: Int
     ): String {
