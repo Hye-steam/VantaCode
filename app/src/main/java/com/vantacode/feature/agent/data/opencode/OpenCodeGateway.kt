@@ -107,8 +107,10 @@ class OpenCodeGateway @Inject constructor(
             // 工作目录不存在时网关会在错误的地方落文件，先建好
             File(context.filesDir, "aicode/opencode-gateway").mkdirs()
             val proc = engine.startStdioProcess(
-                program = CONTAINER_BIN,
-                programArgs = emptyList(),
+                // 用 sh 包一层：即使 App 侧 setExecutable 没生效（fuse 挂载可能忽略），
+                // 容器里再 chmod 一次再 exec，避免 Permission denied 静默失败。
+                program = "/bin/sh",
+                programArgs = listOf("-c", "chmod 700 $CONTAINER_BIN && exec $CONTAINER_BIN"),
                 projectPath = null,
                 extraEnv = mapOf(
                     "PORT" to PORT.toString(),
@@ -143,6 +145,15 @@ class OpenCodeGateway @Inject constructor(
         } catch (e: Exception) {
             _lastError.value = e.message ?: "启动失败"
             FileLogger.w(TAG, "网关启动失败", e)
+            // 同时落到网关自己的目录：用户能直接看到原因，
+            // 不用靠 stat 看 ctime 反推（上次就是这么才查出来的）。
+            runCatching {
+                val dir = File(context.filesDir, "aicode/opencode-gateway")
+                dir.mkdirs()
+                File(dir, "launch-error.log").appendText(
+                    "[${System.currentTimeMillis()}] ${e.javaClass.simpleName}: ${e.message}\n"
+                )
+            }
             process = null
             _running.value = false
         }
@@ -163,6 +174,16 @@ class OpenCodeGateway @Inject constructor(
                 staged.outputStream().use { output -> input.copyTo(output) }
             }
             FileLogger.i(TAG, "二进制已镜像（${src.length()} 字节）")
+        }
+        // 必须显式加执行位：FileOutputStream 建出来的文件是 600，
+        // 没有 x 位 exec 会直接 Permission denied。
+        // 同一台机器上旧版本曾手动 chmod 过所以看不出问题，全新安装必现。
+        if (!staged.canExecute()) {
+            val ok = staged.setExecutable(true, false)
+            FileLogger.i(TAG, "设置执行位：$ok")
+            if (!ok) {
+                throw IllegalStateException("无法给 ${staged.absolutePath} 加执行位")
+            }
         }
     }
 }
