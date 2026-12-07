@@ -75,6 +75,7 @@ import compose.icons.feathericons.ChevronUp
 import compose.icons.feathericons.Clock
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Database
+import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.MoreHorizontal
 import compose.icons.feathericons.RotateCcw
 import kotlinx.coroutines.delay

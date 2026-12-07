@@ -232,7 +232,9 @@ data class AgentMessageDto(
     /** Anthropic thinking / redacted_thinking 内容块的原样快照（JSON 数组文本）。 */
     val thinkingBlocksJson: String? = null,
     val isContextExcluded: Boolean = false,
-    val compactedBySummaryId: String? = null
+    val compactedBySummaryId: String? = null,
+    /** 引用回复的目标消息 id；旧备份没有这个字段，默认 null 即可。 */
+    val quotedMessageId: String? = null
 )
 
 @Serializable
