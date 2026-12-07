@@ -45,6 +45,7 @@ import com.vantacode.feature.agent.domain.tool.explorer.SearchCodeTool
 import com.vantacode.feature.agent.domain.tool.shizuku.ShizukuTool
 import com.vantacode.feature.agent.domain.tool.root.RootTool
 import com.vantacode.feature.agent.domain.tool.phone.PhoneControlTool
+import com.vantacode.feature.agent.domain.tool.session.ReadSessionTool
 import com.vantacode.feature.agent.domain.tool.skill.LoadSkillTool
 import com.vantacode.feature.agent.domain.tool.question.AskUserQuestionTool
 import com.vantacode.feature.agent.domain.tool.todo.TodoTool
@@ -402,6 +403,7 @@ object AgentModule {
         messageParentTool: MessageParentTool,
         browserTool: BrowserTool,
         phoneControlTool: PhoneControlTool,
+        readSessionTool: ReadSessionTool,
         rootTool: RootTool,
         rootSettingsRepository: com.vantacode.feature.agent.domain.root.RootSettingsRepository
     ): ToolRegistry {
@@ -430,6 +432,7 @@ object AgentModule {
             register("messageParent", messageParentTool)
             register("browser", browserTool)
             register("phoneControl", phoneControlTool)
+            register("readSession", readSessionTool)
             // root 总开关未开启时不注册：AI 看不到这个工具，也就不会去尝试调用。
             // 这样「不开 root 不影响正常使用」是结构上保证的，不靠提示词约束。
             if (rootSettingsRepository.isEnabled()) {
