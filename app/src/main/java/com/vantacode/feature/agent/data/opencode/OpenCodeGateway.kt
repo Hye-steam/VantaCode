@@ -170,7 +170,10 @@ class OpenCodeGateway @Inject constructor(
      * 大小一致就跳过，避免每次重启都拷 9MB。
      */
     private suspend fun stageBinary() = kotlinx.coroutines.withContext(Dispatchers.IO) {
-        val staged = File(context.filesDir, "bin/zen-direct")
+        // 必须写 files/aicode/bin 而不是 files/bin：
+        // 绑到容器里的是 files/aicode → /root/.aicode，
+        // 写到 files/bin 的话容器根本看不到（实测那里留下了件、但容器是空的）。
+        val staged = File(context.filesDir, "aicode/bin/zen-direct")
         val src = bundledBinary()
         if (!staged.isFile || staged.length() != src.length()) {
             staged.parentFile?.mkdirs()
