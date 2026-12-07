@@ -61,9 +61,14 @@ class OpenCodeProviderRegistrar @Inject constructor(
 
         val existing = providerRepository.getProviderById(PROVIDER_ID)
         if (existing != null) {
-            // 已有记录：只补模型，不动用户改过的其他字段
+            // 已有记录：模型拉到了就补上，不动用户改过的其他字段。
+            // 上一次启动可能因网关没就绪而留下空列表，这里必须能补。
             if (models.isNotEmpty()) {
                 providerRepository.updateModels(PROVIDER_ID, models)
+                // 没选过模型时补一个默认值，否则界面上是空的
+                if (existing.selectedModel.isBlank() && existing.defaultModel.isBlank()) {
+                    providerRepository.setSelectedModel(PROVIDER_ID, models.first())
+                }
             }
             return
         }
