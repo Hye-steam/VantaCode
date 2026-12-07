@@ -114,8 +114,7 @@ class OpenCodeGateway @Inject constructor(
             process = proc
             _running.value = true
             _lastError.value = null
-            val pid = runCatching { proc.pid() }.getOrNull()
-            FileLogger.i(TAG, "网关已启动 pid=${pid ?: -1}")
+            FileLogger.i(TAG, "网关已启动")
 
             // 读走输出，否则缓冲区满了会卡住进程
             scope.launch {
