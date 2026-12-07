@@ -325,7 +325,11 @@ android {
                 "**/libproot-loader.so",
                 "**/libproot-loader32.so",
                 "**/libtalloc.so",
-                "**/libandroid-shmem.so"
+                "**/libandroid-shmem.so",
+                // OpenCode 网关：实际是 Go 静态可执行文件，以 .so 名义放进 jniLibs
+                // 只因为 nativeLibraryDir 是 App 目录里唯一允许 execve 的位置。
+                // 它的字节不能被 NDK strip 改动，否则跑不起来。
+                "**/libzen-direct.so"
             )
         }
         resources {

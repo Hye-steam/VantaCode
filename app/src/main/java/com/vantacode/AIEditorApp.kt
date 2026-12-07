@@ -158,6 +158,9 @@ class AIEditorApp : Application(), Configuration.Provider {
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
 
+    @Inject
+    lateinit var openCodeRegistrar: com.vantacode.feature.agent.data.opencode.OpenCodeProviderRegistrar
+
     /** MCP 生命周期总管：启动即连接已配置的远程 server。 */
     @Inject
     lateinit var mcpManager: McpManager
@@ -295,6 +298,12 @@ class AIEditorApp : Application(), Configuration.Provider {
             registerBouncyCastle()
         }
         createNotificationChannels()
+        // 内置 OpenCode 免费模型网关：拉起本地进程并注册成供应商。
+        // 放过早会与首屏解压 / 插件派发抢 IO，这里延后到 IO 协程。
+        appScope.launch(Dispatchers.IO) {
+            runCatching { openCodeRegistrar.ensureRegistered() }
+                .onFailure { FileLogger.w(TAG, "内置网关初始化失败", it) }
+        }
         // 启动凭据请求监听：容器内 credential helper 写来的 cred-req-* → 全局弹窗回填 → 回喂 git 续跑。
         credentialRequestBridge.start()
         // 启动即把最新的内置指南手册提取到私有配置目录
