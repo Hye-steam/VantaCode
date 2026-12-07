@@ -70,6 +70,15 @@ class OpenCodeProviderRegistrar @Inject constructor(
                     providerRepository.setSelectedModel(PROVIDER_ID, models.first())
                 }
             }
+            // 这两个开关一旦被打开必然 404（实测：useFullUrl 把请求发到 baseUrl 本身，
+            // useResponseApi 换用 input 请求体，网关都返回 404 page not found）。
+            // 只纠这两个字段，其余用户设置一律不动。
+            if (existing.useFullUrl || existing.useResponseApi) {
+                providerRepository.saveProvider(
+                    existing.copy(useFullUrl = false, useResponseApi = false)
+                )
+                FileLogger.i(TAG, "已纠正 useFullUrl/useResponseApi（会导致 404）")
+            }
             return
         }
 
@@ -81,7 +90,12 @@ class OpenCodeProviderRegistrar @Inject constructor(
                 apiKey = OpenCodeGateway.PLACEHOLDER_KEY,
                 baseUrl = OpenCodeGateway.BASE_URL,
                 defaultModel = models.firstOrNull() ?: "",
-                models = models
+                models = models,
+                // 这两个开关对本地网关必然导致 404：
+                // useFullUrl 会把请求直接发到 baseUrl 本身（网关没这个路由），
+                // useResponseApi 会把请求体换成 input 格式（网关返回 404 page not found）。
+                useFullUrl = false,
+                useResponseApi = false
             )
         )
         FileLogger.i(TAG, "已注册内置供应商，模型 ${models.size} 个")
