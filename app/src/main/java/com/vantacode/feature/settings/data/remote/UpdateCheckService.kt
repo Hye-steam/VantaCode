@@ -66,6 +66,9 @@ class UpdateCheckService @Inject constructor(
                 val req = okhttp3.Request.Builder()
                     .url("$GITHUB_RELEASES_API?per_page=50")
                     .header("Accept", "application/vnd.github+json")
+                    // GitHub API 对缺少 User-Agent 的请求一律返回 403，
+                    // 不给的话手动/自动检查更新全部失败（实测）。
+                    .header("User-Agent", "VantaCode/${appVersionName()}")
                     .build()
                 SHARED_CLIENT.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -109,6 +112,11 @@ class UpdateCheckService @Inject constructor(
                 }
             }.getOrElse { UpdateCheckResult.Error(it.message ?: context.getString(R.string.about_network_error)) }
         }
+
+    /** 当前 App 版本名，供 User-Agent 使用。取不到时退回固定串，不影响请求。 */
+    private fun appVersionName(): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { "unknown" }
 
     private fun toVersionUpdate(release: ReleaseInfo): VersionUpdate {
         val notes = release.notes.trim()
