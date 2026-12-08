@@ -135,6 +135,8 @@ internal fun AboutSection(
             SettingsRow(
                 icon = FeatherIcons.Tag,
                 title = stringResource(R.string.about_version),
+                subtitle = stringResource(R.string.about_version_check_hint),
+                onClick = onCheckUpdate,
                 trailing = {
                     Text(
                         text = "v${appInfo.name}",

@@ -567,6 +567,7 @@
     <string name="agent_model_not_selected">未选择</string>
     <!-- About -->
     <string name="about_version">版本</string>
+    <string name="about_version_check_hint">点按检查更新</string>
     <string name="about_github_repo">GitHub 仓库</string>
     <string name="about_star">Star 支持项目</string>
     <string name="star_prompt_title">喜欢 VantaCode 吗？</string>
