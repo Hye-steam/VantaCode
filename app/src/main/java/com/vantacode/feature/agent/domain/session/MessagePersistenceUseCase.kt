@@ -103,13 +103,7 @@ class MessagePersistenceUseCase @Inject constructor(
         isCompacted: Boolean = false,
         isContextExcluded: Boolean = false,
         /** 仅 USER：引用回复的目标消息 id。 */
-        quotedMessageId: String? = null,
-        /** 语音条：音频文件路径。 */
-        audioPath: String? = null,
-        /** 语音条时长（毫秒）。 */
-        audioDurationMs: Long? = null,
-        /** 语音条波形：已编码的逗号串。 */
-        audioWaveform: String? = null
+        quotedMessageId: String? = null
     ) {
         agentMessageDao.insert(
             AgentMessageEntity(
@@ -132,10 +126,7 @@ class MessagePersistenceUseCase @Inject constructor(
                 cachedInputTokens = cachedInputTokens,
                 isCompacted = isCompacted,
                 isContextExcluded = isContextExcluded,
-                quotedMessageId = quotedMessageId,
-                audioPath = audioPath,
-                audioDurationMs = audioDurationMs,
-                audioWaveform = audioWaveform
+                quotedMessageId = quotedMessageId
             )
         )
     }

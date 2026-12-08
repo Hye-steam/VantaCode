@@ -182,12 +182,6 @@ internal fun ChatInputBar(
     onUploadApp: (String, String, String) -> Unit,
     /** 语音输入状态；为 null 时不渲染麦克风按钮（如设备无识别引擎）。 */
     voiceInput: VoiceInputState? = null,
-    /** 语音条：按住开始录音。为 null 时不渲染「按住说话」按钮。 */
-    onVoiceRecordStart: (() -> Unit)? = null,
-    /** 语音条：抬手结束录音。 */
-    onVoiceRecordStop: (() -> Unit)? = null,
-    /** 语音条：是否正在录音（按钮高亮）。 */
-    voiceRecording: Boolean = false,
     slashCommands: List<SlashCommand> = emptyList(),
     fileMentionState: FileMentionState = FileMentionState.Idle,
     onFileMentionOpen: () -> Unit = {},
@@ -655,14 +649,6 @@ internal fun ChatInputBar(
                             enabled = !isBusy,
                             isListening = voice.isListening,
                             onToggle = voice.onToggle
-                        )
-                    }
-                    if (onVoiceRecordStart != null && onVoiceRecordStop != null) {
-                        com.vantacode.feature.agent.presentation.voice.VoiceRecordButton(
-                            enabled = !isBusy,
-                            recording = voiceRecording,
-                            onPress = onVoiceRecordStart,
-                            onRelease = onVoiceRecordStop
                         )
                     }
                     UploadIconButton(
