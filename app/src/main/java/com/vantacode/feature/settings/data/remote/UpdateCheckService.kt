@@ -62,6 +62,11 @@ class UpdateCheckService @Inject constructor(
 ) {
     suspend fun checkForUpdate(currentVersion: String, channel: UpdateChannel): UpdateCheckResult =
         withContext(Dispatchers.IO) {
+            // 先试静态清单：raw.githubusercontent.com 不计入 GitHub API 的每小时 60 次限流。
+            // 开着 VPN 的用户与别人共用出口 IP，API 额度常被耗尽而报 403，
+            // 走 raw 就能绕过这个限制。清单不存在或解析失败时再回退到 API。
+            checkViaManifest(currentVersion)?.let { return@withContext it }
+
             runCatching {
                 val req = okhttp3.Request.Builder()
                     .url("$GITHUB_RELEASES_API?per_page=50")
@@ -112,6 +117,61 @@ class UpdateCheckService @Inject constructor(
                 }
             }.getOrElse { UpdateCheckResult.Error(it.message ?: context.getString(R.string.about_network_error)) }
         }
+
+    /**
+     * 读仓库根目录的 version.json（CI 发版时写入）。
+     *
+     * 返回 null 表示这个渠道不可用（文件不存在、解析失败、网络问题），
+     * 由调用方回退到 API。只有新版本才返回结果，已是最新也返回 null——
+     * 让 API 再确认一次，避免清单没更新时误报「已是最新」。
+     */
+    private fun checkViaManifest(currentVersion: String): UpdateCheckResult? {
+        return runCatching {
+            val req = okhttp3.Request.Builder()
+                .url(MANIFEST_URL)
+                .header("User-Agent", "VantaCode/${appVersionName()}")
+                .build()
+            SHARED_CLIENT.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val body = resp.body?.string().orEmpty()
+                val obj = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull()
+                    ?: return@use null
+                val tag = obj.get("tag")?.asString.orEmpty()
+                val name = obj.get("versionName")?.asString.orEmpty()
+                val version = parseVersionTag(tag.ifBlank { name }) ?: return@use null
+                if (compareVersions(version, currentVersion) <= 0) return@use null
+
+                val downloadUrl = obj.get("downloadUrl")?.asString.orEmpty()
+                val assetName = obj.get("assetName")?.asString.orEmpty()
+                val assetSize = obj.get("assetSize")?.asLong ?: 0L
+                val assetSha = obj.get("sha256")?.asString
+                val notes = obj.get("notes")?.asString.orEmpty().trim()
+                val tagText = if (tag.isBlank()) name else tag
+                UpdateCheckResult.NewVersion(
+                    UpdateInfo(
+                        latestTag = tagText,
+                        changelog = notes,
+                        updates = listOf(
+                            VersionUpdate(
+                                tag = tagText,
+                                changelog = notes,
+                                // 清单带了完整的资产信息才能直接下载；
+                                // 没带就留空，由上层提示用户去 Release 页手动下载。
+                                asset = if (downloadUrl.isNotBlank()) {
+                                    UpdateAsset(
+                                        name = assetName.ifBlank { "VantaCode-$name.apk" },
+                                        url = downloadUrl,
+                                        size = assetSize,
+                                        sha256 = assetSha
+                                    )
+                                } else null
+                            )
+                        )
+                    )
+                )
+            }
+        }.getOrNull()
+    }
 
     /** 当前 App 版本名，供 User-Agent 使用。取不到时退回固定串，不影响请求。 */
     private fun appVersionName(): String = runCatching {
@@ -171,6 +231,14 @@ class UpdateCheckService @Inject constructor(
 
     private companion object {
         const val GITHUB_RELEASES_API = "https://api.github.com/repos/Hye-steam/VantaCode-Desktop/releases"
+        /**
+         * 静态版本清单（CI 发版时写入）。
+         *
+         * 用 raw.githubusercontent.com 而不是 API：那个域名不参与 GitHub API
+         * 按 IP 的每小时 60 次限流，开着 VPN 的用户也能正常检查更新。
+         */
+        const val MANIFEST_URL =
+            "https://raw.githubusercontent.com/Hye-steam/VantaCode-Desktop/vantacode-android/version.json"
         const val SHA256_PREFIX = "sha256:"
         val SHARED_CLIENT by lazy {
             okhttp3.OkHttpClient.Builder()
