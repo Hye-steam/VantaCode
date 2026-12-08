@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.40",
-  "versionCode": 174,
-  "tag": "v5.9.40",
-  "publishedAt": "2026-12-08T07:44:08Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.40/VantaCode-5.9.40.apk",
-  "assetName": "VantaCode-5.9.40.apk",
+  "versionName": "5.9.39",
+  "versionCode": 173,
+  "tag": "v5.9.39",
+  "publishedAt": "2026-12-08T07:46:57Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.39/VantaCode-5.9.39.apk",
+  "assetName": "VantaCode-5.9.39.apk",
   "assetSize": 40295485,
-  "sha256": "1639d08ce21478bc91bd73c9938cc3db541e13a16d7818ee61bee7385bc4d084",
+  "sha256": "c350d8841884bd44eba809fee0824227fa955ed38233ae1ab822f622d825a84a",
   "notes": "补 version.json 初版（CI 下次发版会覆盖）\n"
 }
