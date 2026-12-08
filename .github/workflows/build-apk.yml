@@ -214,6 +214,19 @@ jobs:
           # 取远端当前 sha（文件可能不存在，不要因此报错）
           sha=$(gh api "repos/${{ github.repository }}/contents/$TARGET?ref=vantacode-android" 2>/dev/null | jq -r '.sha // empty') || true
 
+          # 并发构建的竞态：两个 tag 同时跑时，先完成的不一定版本号更小，
+          # 后完成的会盖掉前面的（实测 5.9.39 盖掉了 5.9.40）。
+          # 所以写之前先比一下，远端已经更新就不写。
+          if [ -n "$sha" ]; then
+            REMOTE_CODE=$(gh api "repos/${{ github.repository }}/contents/$TARGET?ref=vantacode-android" \
+              --jq '.content' 2>/dev/null | base64 -d 2>/dev/null | jq -r '.versionCode // 0') || REMOTE_CODE=0
+            case "$REMOTE_CODE" in ''|*[!0-9]*) REMOTE_CODE=0 ;; esac
+            if [ "$REMOTE_CODE" -gt "$CODE" ]; then
+              echo "远端已是 $REMOTE_CODE，比本次 $CODE 新，不覆盖"
+              exit 0
+            fi
+          fi
+
           # 资产信息：Release 用固定命名规则，直接拼 URL 即可，不用再查 API
           TAG_NAME="${GITHUB_REF_NAME:-}"
           ASSET_NAME="VantaCode-$NAME.apk"
