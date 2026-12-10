@@ -153,6 +153,8 @@ class AIAgentViewModel @Inject constructor(
     private val toolPermissionManager: ToolPermissionManager,
     private val askUserQuestionManager: AskUserQuestionManager,
     private val containerEngine: LinuxContainerEngine,
+    /** 供聊天里的浏览器实时预览卡读当前活动标签。 */
+    val browserManager: com.vantacode.feature.agent.domain.tool.browser.BrowserManager,
     private val sessionUseCase: SessionUseCase,
     private val messagePersistenceUseCase: MessagePersistenceUseCase,
     private val planApprovalManager: PlanApprovalManager,

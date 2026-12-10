@@ -1564,6 +1564,12 @@ fun AIChatPanel(
                         viewModel.requestScrollToMessage(targetId)
                     },
                     onMoreClick = { messageForMenu = it },
+                    browserPreview = {
+                        BrowserLivePreview(
+                            browserManager = viewModel.browserManager,
+                            onOpenInPanel = onNavigateToBrowser
+                        )
+                    },
                     toolExpandedOverride = toolGroupOverrideSnapshot[message.id],
                     onToolExpandedChange = { isExpanded -> viewModel.setToolExpanded(message.id, isExpanded) },
                     onToolToggle = onToolItemToggled,
