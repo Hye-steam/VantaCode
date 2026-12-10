@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.52",
-  "versionCode": 181,
-  "tag": "v5.9.52",
-  "publishedAt": "2026-12-10T12:09:00Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.52/VantaCode-5.9.52.apk",
-  "assetName": "VantaCode-5.9.52.apk",
-  "assetSize": 40306161,
-  "sha256": "627ed222a2eccb8232ed852555cf4a1497428bce21333139f19e32a517414414",
-  "notes": "修接管提示条被 Scaffold 盖住\n\n实测：handoff 挂起后界面没有任何提示，用户不知道要手动处理。\n\n原因：BrowserTakeoverBanner 写在 Scaffold 之前。Scaffold 本身是\nSurface，会把它前面的内容完全盖住。\n\n改成放进 topBar 里、紧跟地址栏，保证始终可见。\n"
+  "versionName": "5.9.53",
+  "versionCode": 182,
+  "tag": "v5.9.53",
+  "publishedAt": "2026-12-10T12:29:51Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.53/VantaCode-5.9.53.apk",
+  "assetName": "VantaCode-5.9.53.apk",
+  "assetSize": 40306105,
+  "sha256": "dff4faac8dc68b9a083e79bb76686aa2f273e48525a431b6d70ffb9011cc2f86",
+  "notes": "修预览卡抓图失败：WebView 在抓图前就被摘掉了\n\n实测现象：卡片停在「画面准备中…」，壁纸透上来。\n\n根因：渲染条件写成 liveMode = active && snapshot == null。\nactive 变 false 的瞬间 liveMode 也变 false，AndroidView 立刻从组合里\n移除，previewWebView 被回收成 null；抓图那一步拿到空值，\nsnapshot 永远为 null。\n\n改成渲染只看 snapshot：抓到图之前 WebView 一直留在组合里，\n抓到才切换成静态图并销毁。\n\n顺带删掉多余的「画面准备中」分支（现在 else 就是 AndroidView）。\n"
 }
