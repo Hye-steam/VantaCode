@@ -42,7 +42,7 @@ object AgentDatabaseOversizeRepair : RoomDatabase.Callback() {
         db.query(
             "SELECT id, sessionId FROM agent_messages " +
                 "WHERE (isContextSummary = 1 OR isCompactionMarker = 1) AND length(content) > ?",
-            arrayOf(MAX_ROW_BYTES)
+            arrayOf<Any>(MAX_ROW_BYTES)
         ).use { cursor ->
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0) ?: continue

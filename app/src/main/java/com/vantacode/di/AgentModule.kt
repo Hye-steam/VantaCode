@@ -15,6 +15,7 @@ import com.vantacode.feature.backup.data.local.dao.BackupTargetDao
 import com.vantacode.feature.settings.data.local.dao.AIProviderDao
 import com.vantacode.feature.settings.domain.repository.AIProviderRepository
 import com.vantacode.feature.agent.data.local.database.AgentDatabase
+import com.vantacode.feature.agent.data.local.database.AgentDatabaseOversizeRepair
 import com.vantacode.feature.agent.data.local.database.TeamChatDatabase
 import com.vantacode.feature.agent.data.local.dao.TeamChatDao
 import dagger.hilt.android.qualifiers.ApplicationContext
