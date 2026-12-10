@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.51",
-  "versionCode": 180,
-  "tag": "v5.9.51",
-  "publishedAt": "2026-12-10T11:26:47Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.51/VantaCode-5.9.51.apk",
-  "assetName": "VantaCode-5.9.51.apk",
-  "assetSize": 40306329,
-  "sha256": "140260e79209c08b28c985f7fee395dc6a0eff2fe05b18ef5ab6c4f0baee87ca",
-  "notes": "预览卡改两段式：运行中实时，结束后抓静态图\n\n用户反馈「已完成」时预览整块发白，壁纸透上来。根因是回合结束后\nWebView 仍在组合里、但已停止加载，draw 出来是空帧，而底色透明。\n\n改成 muse 那样的两段式：\n  运行中 → 独立 WebView 实时渲染\n  结束后 → 抓一张 Bitmap 存下来，销毁 WebView，卡片继续显示那张图\n\n抓图必须临时切 LAYER_TYPE_SOFTWARE：硬件层下 Canvas 读不到 GPU\n帧缓冲，抓出来全黑。抓完还原。\n\n画面区底色改纯白（原来是 0xFF111111 深色，透壁纸时更显脏）。\n"
+  "versionName": "5.9.52",
+  "versionCode": 181,
+  "tag": "v5.9.52",
+  "publishedAt": "2026-12-10T12:09:00Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.52/VantaCode-5.9.52.apk",
+  "assetName": "VantaCode-5.9.52.apk",
+  "assetSize": 40306161,
+  "sha256": "627ed222a2eccb8232ed852555cf4a1497428bce21333139f19e32a517414414",
+  "notes": "修接管提示条被 Scaffold 盖住\n\n实测：handoff 挂起后界面没有任何提示，用户不知道要手动处理。\n\n原因：BrowserTakeoverBanner 写在 Scaffold 之前。Scaffold 本身是\nSurface，会把它前面的内容完全盖住。\n\n改成放进 topBar 里、紧跟地址栏，保证始终可见。\n"
 }
