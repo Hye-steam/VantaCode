@@ -119,6 +119,7 @@ import com.vantacode.feature.terminal.presentation.component.TerminalScreen
 import com.vantacode.feature.workspace.presentation.WorkspaceViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -627,6 +628,22 @@ fun AppNavigation(
         }
     }
 
+    // AI 遇到验证码/扫码/短信验证这类做不了的事会挂起 handoff，
+    // 这时自动切到浏览器面板：用户看到的是真实页面（截图抓不到跨域 iframe，
+    // reCAPTCHA 那种截图全是黑的），手动过完点「我已完成」，AI 继续。
+    // 放在 openWorkbench 定义之后，否则前向引用编译不过。
+    LaunchedEffect(Unit) {
+        browserManager.state
+            .map { it.takeoverRequest != null }
+            .distinctUntilChanged()
+            .collect { needHost ->
+                if (needHost) {
+                    openWorkbench(WorkbenchPaneKind.BROWSER)
+                    if (!permanentDrawer) scope.launch { drawerState.close() }
+                }
+            }
+    }
+
     // 侧栏内容：modal 抽屉与大屏常驻栏共用同一份，不在两处重复几十行参数。
     val drawerBody: @Composable () -> Unit = {
         ChatDrawerContent(
@@ -700,8 +717,7 @@ fun AppNavigation(
             onNavigateToSettings = {
                 navController.navigate("settings")
                 if (!permanentDrawer) scope.launch { drawerState.snapTo(DrawerValue.Closed) }
-            },
-            searchQuery = chatSearchQuery,
+            },            searchQuery = chatSearchQuery,
             searchState = chatSearchState,
             onSearchQueryChange = { agentViewModel.updateChatSearchQuery(it) },
             onClearSearch = { agentViewModel.clearChatSearch() },
