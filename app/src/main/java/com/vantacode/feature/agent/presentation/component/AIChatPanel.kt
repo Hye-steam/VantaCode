@@ -832,6 +832,15 @@ fun AIChatPanel(
     }
 
     val isBusy = agentState is AgentUIState.Loading || agentState is AgentUIState.Streaming
+    // 本轮是否用过 browser：从最后一条用户消息往后找工具调用。
+    // 用「本轮」而不是「当前正在跑的工具」：navigate/click 这类调用结束得很快，
+    // 预览卡如果跟着单次调用挂就会一闪就没（实测现象），必须跨整个回合存活。
+    val browserUsedThisTurn = remember(messages, isBusy) {
+        if (!isBusy) return@remember false
+        val lastUserIdx = messages.indexOfLast { it.role == MessageRole.USER }
+        messages.drop(if (lastUserIdx < 0) 0 else lastUserIdx + 1)
+            .any { it.toolName == "browser" }
+    }
     // 拆块 + 工具分组：超长助手消息展开成多条有界 item（单条滚动轴、外观连续），
     // 连续的工具调用折成一个「N 次工具调用」分组；chatItems 的顺序即 LazyColumn item 顺序。
     // 提到这里（而不是 LazyColumn 分支内）是因为 isFarFromBottom 的「布局是否对应当前消息」判定
@@ -1564,12 +1573,6 @@ fun AIChatPanel(
                         viewModel.requestScrollToMessage(targetId)
                     },
                     onMoreClick = { messageForMenu = it },
-                    browserPreview = {
-                        BrowserLivePreview(
-                            browserManager = viewModel.browserManager,
-                            onOpenInPanel = onNavigateToBrowser
-                        )
-                    },
                     toolExpandedOverride = toolGroupOverrideSnapshot[message.id],
                     onToolExpandedChange = { isExpanded -> viewModel.setToolExpanded(message.id, isExpanded) },
                     onToolToggle = onToolItemToggled,
@@ -1718,6 +1721,13 @@ fun AIChatPanel(
                         // tailKind 为 NONE 时尾巴为空 Box（0 高度）。流结束落库后跟随 effect 会把新消息贴底。
                         item(key = "__active__", contentType = "tail") {
                             Column {
+                                // 浏览器实时预览：整轮存活，不跟着单次工具调用消失。
+                                if (browserUsedThisTurn) {
+                                    BrowserLivePreview(
+                                        browserManager = viewModel.browserManager,
+                                        onOpenInPanel = onNavigateToBrowser
+                                    )
+                                }
                                 if (showReasoning) {
                                     // 流式实时：默认收起，折叠行跟着正在写的那一行滚动；点开看全文
                                     val reasoningLive = reasoningTiming != null && reasoningTiming?.second == null &&

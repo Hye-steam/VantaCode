@@ -220,11 +220,6 @@ internal fun AgentMessageItem(
     onQuotedClick: ((String) -> Unit)? = null,
     onMoreClick: ((AgentUIMessage) -> Unit)? = null,
     onToolToggle: (() -> Unit)? = null,
-    /**
-     * 浏览器实时预览：非 null 且当前是运行中的 browser 工具时，
-     * 在工具卡片下方嵌入实时画面。
-     */
-    browserPreview: (@Composable () -> Unit)? = null,
     /** 工具行展开态的持久化覆盖（null = 尚未手动开关过，按内容类型取默认）；见 [ToolMessageBody]。 */
     toolExpandedOverride: Boolean? = null,
     /** 工具行手动展开/收起时回传新状态，由上层持久化。 */
@@ -360,15 +355,6 @@ internal fun AgentMessageItem(
                                     onExpandedChange = onToolExpandedChange,
                                     onToggle = onToolToggle
                                 )
-                                // 实时预览只挂在运行中的 browser 工具下：
-                                // 历史消息里每条都挂一个预览卡会把聊天刷得很长。
-                                if (browserPreview != null &&
-                                    message.toolName == "browser" &&
-                                    liveOutput != null
-                                ) {
-                                    Spacer(Modifier.height(Spacing.xs))
-                                    browserPreview()
-                                }
                             }
                         } else if (isUser) {
                             // 用户消息：右对齐浅色药丸 + 深色文字（不再整块主题色反白）。
