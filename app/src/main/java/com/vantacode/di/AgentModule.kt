@@ -136,6 +136,7 @@ object AgentModule {
             AgentDatabase::class.java,
             AgentDatabase.DATABASE_NAME
         ).addMigrations(*MigrationLoader.loadMigrations(context))
+            .addCallback(AgentDatabaseOversizeRepair)
             .build()
     }
 

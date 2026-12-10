@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.vantacode.feature.agent.data.local.entity.AgentMessageEntity
+import com.vantacode.feature.agent.data.local.entity.cappedForStorage
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -66,7 +67,11 @@ interface AgentMessageDao {
         headIds.chunked(900).forEach { ids ->
             markMessagesCompactedByIds(sessionId, ids, summaryId)
         }
-        insertAll(messages)
+        // 压缩产物是单行写入，且内容长度不受插入路径约束（模型生成的摘要受 summaryBudget 约束，
+        // 但本地降级摘要、或将来任何新路径都可能超长）。超过 CursorWindow 上限的行能写进去但读不出来：
+        // 读到时抛 SQLiteBlobTooBigException 直接把主线程打崩（5.9.54 实测）。
+        // 这里统一封顶，作为所有压缩写路径的最后一道防线。
+        insertAll(messages.map { it.cappedForStorage() })
         resetLastInputTokens(sessionId)
     }
 
