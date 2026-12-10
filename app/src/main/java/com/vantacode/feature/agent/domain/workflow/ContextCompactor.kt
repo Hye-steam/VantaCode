@@ -235,16 +235,13 @@ class ContextCompactor @Inject constructor(
         originalTokens: Int
     ): CompactionResult {
         if (messages.isEmpty()) return CompactionResult(messages, compacted = false)
-        // 固定开销（系统提示词 + 工具定义）先占住预算，再从最近往回累加消息。
-        // splitIndex 初始为末尾：即使最后一条单独就超预算，首轮也因 splitIndex == size 不 break，至少保留它。
-        var splitIndex = messages.size
-        var retained = ContextTokenEstimator.estimate(systemPrompt, emptyList(), tools)
-        for (index in messages.indices.reversed()) {
-            val next = ContextTokenEstimator.estimate(messages[index])
-            if (retained + next > inputBudget && splitIndex < messages.size) break
-            retained += next
-            splitIndex = index
-        }
+        // 用与正式路径完全相同的切分算法：selectTailStartIndex 内部按 preserveRecentTokens 取
+        // 窗口的 1/8 作为保留区额度（有上下限）。
+        // 这里曾经自己写了一套“从尾部累加到 inputBudget”的逻辑，把整个输入上限当成了保留区额度，
+        // 结果保留了 23577 条中的绝大部分，压完仍有 992929 tokens（日志 23:30:27），
+        // 上下文依旧远超预算，会话还是发不出消息。
+        var splitIndex = CompactionText.selectTailStartIndex(messages, inputBudget)
+        if (splitIndex <= 0) splitIndex = messages.lastIndex
         splitIndex = CompactionText.adjustSplitIndex(messages, splitIndex)
         val dropped = messages.take(splitIndex)
         val tail = messages.drop(splitIndex)
@@ -269,10 +266,13 @@ class ContextCompactor @Inject constructor(
                 append("（省略最早的 ").append(dropped.size - sample.size).append(" 条）\n")
             }
             sample.forEach { message ->
+                // 取首行非空内容：标题行、空行、纯 Markdown 分隔符不能当作摘要。
+                // 原实现直接 firstOrNull()，遇到正文以空行开头的消息就只能写出 "assistant: "，
+                // 整段摘要变成一堆空标签（5.9.56 实测，截图里全是 `assistant:` 后面没东西）。
                 val line = when (message) {
-                    is AgentMessage.UserMessage -> "user: " + message.content.lineSequence().firstOrNull().orEmpty()
-                    is AgentMessage.AssistantMessage -> "assistant: " + message.content.lineSequence().firstOrNull().orEmpty()
-                    is AgentMessage.ToolResultMessage -> "tool[${message.toolName}]: " + message.result.lineSequence().firstOrNull().orEmpty()
+                    is AgentMessage.UserMessage -> "user: " + firstMeaningfulLine(message.content)
+                    is AgentMessage.AssistantMessage -> "assistant: " + firstMeaningfulLine(message.content)
+                    is AgentMessage.ToolResultMessage -> "tool[${message.toolName}]: " + firstMeaningfulLine(message.result)
                 }
                 append("- ").append(line.take(120)).append('\n')
             }
@@ -307,6 +307,19 @@ class ContextCompactor @Inject constructor(
         }
         FileLogger.i(TAG, "本地截断降级完成：丢弃 ${dropped.size} 条，$originalTokens → $compactedTokens tokens")
         return CompactionResult(compacted, compacted = true)
+    }
+
+    /**
+     * 取首行有实质内容的行，跳过空行与纯标点/Markdown 装饰。
+     *
+     * 消息正文常以空行、`---`、` ``` ` 开头；直接取第一行只会得到空标签，
+     * 让降级摘要完全失去信息（只剩一串 `assistant: `）。
+     */
+    private fun firstMeaningfulLine(text: String): String {
+        val line = text.lineSequence()
+            .map { it.trim().trimStart('-', '*', '#', '>', '`', '|', ' ') }
+            .firstOrNull { it.isNotBlank() && it.any { c -> c.isLetterOrDigit() } }
+        return line?.take(200) ?: ""
     }
 
     private suspend fun summarize(provider: AIProvider, sessionId: String?, messages: List<AgentMessage>): String {
