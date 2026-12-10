@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.44",
+  "versionName": "5.9.45",
   "versionCode": 177,
-  "tag": "v5.9.44",
-  "publishedAt": "2026-12-10T10:02:51Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.44/VantaCode-5.9.44.apk",
-  "assetName": "VantaCode-5.9.44.apk",
-  "assetSize": 40300445,
-  "sha256": "4056294f124da56685b30ef97be018f660e74c56634d56ae6439a3bdc942e815",
-  "notes": "拦下 WebView 的外部 scheme\n\n打开 baidu.com 时页面直接跳到 baiduboxapp://utils?...，WebView 没有\n百度 App，于是报 ERR_UNKNOWN_URL_SCHEME，标签页停在一个无效页上。\n\n移动站普遍这么干：检测到移动 UA 就尝试唤起自家 App。WebView 原本\n没有 shouldOverrideUrlLoading，这类 scheme 一路放行到加载器。\n\n加白名单（http/https/about/data/javascript/file/blob），其余一律拦下，\n页面留在原地不动。\n"
+  "tag": "v5.9.45",
+  "publishedAt": "2026-12-10T10:08:27Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.45/VantaCode-5.9.45.apk",
+  "assetName": "VantaCode-5.9.45.apk",
+  "assetSize": 40299845,
+  "sha256": "37f70ef962b4c9e53e6ccec672387bbd20f049db5275b23ff12a243b9d3ca7c6",
+  "notes": "预览 WebView 也拦外部 scheme，并给不透明底色\n\n5.9.43 打开百度后预览卡整块白屏：主 WebView 那时还没拦 baiduboxapp://，\n标签页 URL 变成那个无效 scheme，预览跟着 loadUrl 过去，\nWebView 加载失败后默认透明，把壁纸透上来就成了白屏。\n\n两处修：\n- 预览 WebView 补上同样的 scheme 白名单\n- setBackgroundColor(WHITE)，加载失败时也不会透出壁纸\n"
 }
