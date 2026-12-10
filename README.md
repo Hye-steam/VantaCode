@@ -9,7 +9,7 @@
 
 ## 下载
 
-最新正式版：[VantaGate Desktop v2.17.0](https://github.com/Hye-steam/VantaCode-Desktop/releases/tag/vantagate-desktop-v2.17.0)（单个 zip，302 MB，解压即装）
+最新正式版：[VantaGate Desktop v2.17.0](https://github.com/Hye-steam/VantaCode/releases/tag/vantagate-desktop-v2.17.0)（单个 zip，302 MB，解压即装）
 
 校验：SHA-256 应为 `097d2d9192145717f03ea57c846d426bd9a20640b8a10ef3e4b397daf5cc60c2`
 
