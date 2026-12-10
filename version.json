@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.48",
-  "versionCode": 178,
-  "tag": "v5.9.48",
-  "publishedAt": "2026-12-10T10:31:04Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.48/VantaCode-5.9.48.apk",
-  "assetName": "VantaCode-5.9.48.apk",
-  "assetSize": 40305793,
-  "sha256": "2cd86d379cc252a0d2814645293b9ecbb748401120c5e33ec183f5f369e8e323",
-  "notes": "handoff 改成阻塞等待，修上版编译错误\n\n1. 修编译错误\n   5.9.47 构建失败：onShowFileChooser overrides nothing + Unresolved ValueCallback。\n   缺 import android.webkit.ValueCallback，FileChooserParams 需要 WebChromeClient 限定名。\n\n2. handoff 改成挂起等待\n   之前立即返回，AI 会以为事情已经办完就往下走，而实际用户还没操作，\n   后续步骤全打在旧页面上。现在挂起直到用户点「我已完成」，最多等 5 分钟。\n   超时返回 host_timeout，AI 据此决定重试还是换路。\n"
+  "versionName": "5.9.50",
+  "versionCode": 179,
+  "tag": "v5.9.50",
+  "publishedAt": "2026-12-10T10:53:25Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.50/VantaCode-5.9.50.apk",
+  "assetName": "VantaCode-5.9.50.apk",
+  "assetSize": 40304197,
+  "sha256": "aae53f052beab3a2511167e4a2bfe7cac2058d2ed41e921e5dba7faeaa00a8dc",
+  "notes": "修 handoff 监听拿不到 browserManager\n\n5.9.49 编译失败：AppNavigation 是顶层 Composable，访问不到 Activity 的\n@Inject lateinit var browserManager。\n\n改成在 AppNavigation 内用 hiltViewModel() 取一份。BrowserManager 是\n@Singleton，与路由里取的同一个实例，监听的是同一份 state。\n"
 }
