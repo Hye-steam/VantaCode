@@ -177,6 +177,12 @@ class BrowserManager @Inject constructor(
         private const val MAX_CONSOLE_LOGS = 200
         private const val DIALOG_TIMEOUT_MS = 30_000L
         const val MAX_TABS = 10
+        /**
+         * WebView 内允许加载的 scheme。其余（baiduboxapp://、intent://、weixin:// 等）
+         * 一律在 shouldOverrideUrlLoading 里拦下：移动站常靠它们唤起自家 App，
+         * WebView 没有对应 App 时只会报 ERR_UNKNOWN_URL_SCHEME。
+         */
+        private val ALLOWED_SCHEMES = setOf("http", "https", "about", "data", "javascript", "file", "blob")
 
         /** 地址栏输入不像网址时，作为关键词交给该搜索引擎（Bing）。 */
         private const val SEARCH_ENGINE_URL = "https://www.bing.com/search?q="
@@ -351,6 +357,24 @@ class BrowserManager @Inject constructor(
         val tabHolderRef = { findTab(tabId) }
 
         wv.webViewClient = object : WebViewClient() {
+            /**
+             * 拦外部 scheme（baiduboxapp://、intent://、weixin:// 等）。
+             *
+             * 百度这类站会检测 UA 并尝试唤起自家 App，WebView 没有对应 App 时
+             * 直接报 ERR_UNKNOWN_URL_SCHEME，标签页就停在一个无效页上。
+             * 这里一律拦下来，让页面留在原地。
+             */
+            override fun shouldOverrideUrlLoading(
+                view: WebView?, request: WebResourceRequest?
+            ): Boolean {
+                val url = request?.url?.toString().orEmpty()
+                // http/https/about/data 交给 WebView 自己处理
+                val scheme = url.substringBefore(':', "").lowercase()
+                if (scheme in ALLOWED_SCHEMES) return false
+                FileLogger.w(TAG, "拦下外部 scheme: ${url.take(120)}")
+                return true
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 val tab = tabHolderRef() ?: return
                 tab.loading = true
