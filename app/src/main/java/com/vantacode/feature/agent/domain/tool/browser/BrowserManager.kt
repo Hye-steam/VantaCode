@@ -237,6 +237,8 @@ class BrowserManager @Inject constructor(
 
     /** 手动覆盖：null 表示跟随 App 外观，true/false 为用户在浏览器内的显式选择。 */
     private var nightModeOverride: Boolean? = null
+    /** 指纹补丁开关，默认开。个别站点可能因补丁反而异常，留一个关闭口。 */
+    var stealthEnabled: Boolean = true
 
     private val nightMode: Boolean get() = nightModeOverride ?: appDarkTheme
 
@@ -383,6 +385,9 @@ class BrowserManager @Inject constructor(
                 tab.error = null
                 view?.setBackgroundColor(if (nightMode) NIGHT_BG_COLOR else Color.WHITE)
                 if (view != null && nightMode) applyNightModeTo(view)
+                // 指纹补丁：导航会重建 JS 上下文，所以每次加载都得重新注。
+                // onPageStarted 早于页面脚本，但为保险，补丁本身幂等。
+                if (view != null && stealthEnabled) BrowserStealth.inject(view)
                 publishState()
             }
 
@@ -582,6 +587,15 @@ class BrowserManager @Inject constructor(
         val ua = resolveCurrentUserAgent()
         if (ua.isNotBlank()) {
             wv.settings.userAgentString = ua
+            return
+        }
+        // 预设为 DEFAULT 时用系统 UA，但它带 `; wv)` 和 `Version/4.0`，
+        // 任何站点都能一眼认出 WebView。这里去掉这两段包装标记，
+        // 保留真实设备型号与 Chrome 版本（伪造得不像反而更可疑）。
+        if (stealthEnabled) {
+            val sys = defaultSystemUserAgent.ifBlank { wv.settings.userAgentString.orEmpty() }
+            val cleaned = BrowserStealth.desktopLikeUserAgent(sys)
+            if (cleaned.isNotBlank()) wv.settings.userAgentString = cleaned
         }
     }
 
