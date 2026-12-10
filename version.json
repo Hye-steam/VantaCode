@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.42",
-  "versionCode": 176,
-  "tag": "v5.9.42",
-  "publishedAt": "2026-12-10T09:43:46Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.42/VantaCode-5.9.42.apk",
-  "assetName": "VantaCode-5.9.42.apk",
-  "assetSize": 40299361,
-  "sha256": "7689faf1d14ff355cb9d86421dbbd11de12608d8d5b4bbe354ca5bc6c56eafca",
-  "notes": "修实时预览闪现即消失\n\n上一版把预览卡挂在单条工具消息下、条件是 liveOutput != null，\n而 browser 的 navigate/click/getText 都很快结束，工具一完成\nliveOutput 就变 null，卡片立刻销毁——实测表现为闪一下就没。\n\n改成挂在 LazyColumn 的尾巴 item 里（key=\"__active__\"，常驻挂载），\n条件是「本轮忙碌且本轮用过 browser」：从最后一条用户消息往后找\ntoolName == \"browser\"。这样整个回合期间预览都在，跨多次工具调用存活。\n\n代价是回合结束后卡片一并消失。若需要回看，从工作台面板进。\n"
+  "versionName": "5.9.44",
+  "versionCode": 177,
+  "tag": "v5.9.44",
+  "publishedAt": "2026-12-10T10:02:51Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.44/VantaCode-5.9.44.apk",
+  "assetName": "VantaCode-5.9.44.apk",
+  "assetSize": 40300445,
+  "sha256": "4056294f124da56685b30ef97be018f660e74c56634d56ae6439a3bdc942e815",
+  "notes": "拦下 WebView 的外部 scheme\n\n打开 baidu.com 时页面直接跳到 baiduboxapp://utils?...，WebView 没有\n百度 App，于是报 ERR_UNKNOWN_URL_SCHEME，标签页停在一个无效页上。\n\n移动站普遍这么干：检测到移动 UA 就尝试唤起自家 App。WebView 原本\n没有 shouldOverrideUrlLoading，这类 scheme 一路放行到加载器。\n\n加白名单（http/https/about/data/javascript/file/blob），其余一律拦下，\n页面留在原地不动。\n"
 }
