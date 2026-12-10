@@ -205,13 +205,17 @@ class ContextCompactor @Inject constructor(
             throw e
         } catch (e: Exception) {
             FileLogger.e(TAG, "摘要模型调用失败，降级为本地截断", e)
-            onEvent(AgentEvent.CompactionFailed(e.message ?: e.javaClass.simpleName))
             // 降级：摘要调不通（模型不支持、上游 400、账号无权限等）时不能原样返回旧历史。
             // 旧历史本身就超预算，原样返回等于每轮重试一次、每轮都超限，会话彻底卡死。
             // 这里改用本地生成的极简摘要替代头部，至少把上下文压回预算内。
+            //
+            // CompactionFailed 只在“降级也救不回来”时才发：早期实现先无条件发事件再降级，
+            // 而 AIAgentViewModel 收到它就会落库一条 TOOL 错误消息，于是压缩明明成功了，
+            // 聊天里却永久留着一个红色“上下文压缩失败”卡片（用户实际看到的假 bug）。
             return runCatching { fallbackCompaction(messages, sessionId, systemPrompt, tools, inputBudget, estimatedTokens) }
                 .getOrElse { fallbackError ->
                     FileLogger.e(TAG, "本地截断降级也失败，保留原历史", fallbackError)
+                    onEvent(AgentEvent.CompactionFailed(e.message ?: e.javaClass.simpleName))
                     unchanged
                 }
         } finally {

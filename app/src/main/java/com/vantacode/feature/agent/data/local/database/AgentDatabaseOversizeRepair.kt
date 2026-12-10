@@ -3,6 +3,7 @@ package com.vantacode.feature.agent.data.local.database
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.vantacode.core.util.FileLogger
+import com.vantacode.feature.agent.presentation.COMPACTION_FAILURE_TOOL_NAME
 
 /**
  * 清理超过 CursorWindow 上限的压缩产物行。
@@ -37,6 +38,45 @@ object AgentDatabaseOversizeRepair : RoomDatabase.Callback() {
     }
 
     private fun repair(db: SupportSQLiteDatabase) {
+        repairOversizeCompaction(db)
+        purgeStaleCompactionFailures(db)
+    }
+
+    /**
+     * 删掉历史遗留的「上下文压缩失败」卡片。
+     *
+     * 旧实现会在降级之前无条件发出 CompactionFailed，而界面把它落库成一条 TOOL 错误消息，
+     * 于是即使随后降级成功（上下文确实被压缩了），聊天里也永久躺着一个红色失败卡片。
+     * 这些卡片已经不代表当前实际状态，属于历史噪声，清掉。
+     *
+     * 只删早期版本写下的、且同会话已存在压缩产物（说明当时确实压成功了）的那些。
+     */
+    private fun purgeStaleCompactionFailures(db: SupportSQLiteDatabase) {
+        val stale = mutableListOf<String>()
+        db.query(
+            "SELECT id FROM agent_messages WHERE toolName = ? AND isError = 1 " +
+                "AND sessionId IN (SELECT DISTINCT sessionId FROM agent_messages WHERE isContextSummary = 1)",
+            arrayOf<Any>(COMPACTION_FAILURE_TOOL_NAME)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                cursor.getString(0)?.let { stale += it }
+            }
+        }
+        if (stale.isEmpty()) return
+        db.beginTransaction()
+        try {
+            stale.chunked(500).forEach { ids ->
+                val placeholders = ids.joinToString(",") { "?" }
+                db.execSQL("DELETE FROM agent_messages WHERE id IN ($placeholders)", ids.toTypedArray())
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        FileLogger.i(TAG, "已清理 ${stale.size} 条历史「上下文压缩失败」卡片（对应的压缩当时均已成功）")
+    }
+
+    private fun repairOversizeCompaction(db: SupportSQLiteDatabase) {
         // 只按 length() 判断，不 SELECT content 本身——那正是读不出来的东西。
         val oversize = mutableListOf<Pair<String, String>>()
         db.query(
