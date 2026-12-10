@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.43",
+  "versionName": "5.9.42",
   "versionCode": 176,
-  "tag": "v5.9.43",
-  "publishedAt": "2026-12-10T09:43:37Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.43/VantaCode-5.9.43.apk",
-  "assetName": "VantaCode-5.9.43.apk",
-  "assetSize": 40299057,
-  "sha256": "e41f4a6715a1972b6dba6dfdbb58691fa1627d619b2b98d66bf453d8f7680495",
-  "notes": "实时预览改为回合结束后保留\n\nmuse 的卡片是保留的：工具早就结束，卡片还在，标「已完成」+ 静态缩略图。\n之前那版限定 isBusy，回合结束就销毁，用户看不到刚才 AI 看了什么。\n\n改动：\n- browserUsedThisTurn 去掉 isBusy 限制，回合结束后卡片继续显示，\n  直到下一条用户消息发出才自然隐去\n- 新增 active 参数：false 时停止继续加载，画面停在最后一帧\n  （不销毁 WebView——销毁会让卡片变空白）\n- 顶栏在结束后显示「已完成」\n"
+  "tag": "v5.9.42",
+  "publishedAt": "2026-12-10T09:43:46Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.42/VantaCode-5.9.42.apk",
+  "assetName": "VantaCode-5.9.42.apk",
+  "assetSize": 40299361,
+  "sha256": "7689faf1d14ff355cb9d86421dbbd11de12608d8d5b4bbe354ca5bc6c56eafca",
+  "notes": "修实时预览闪现即消失\n\n上一版把预览卡挂在单条工具消息下、条件是 liveOutput != null，\n而 browser 的 navigate/click/getText 都很快结束，工具一完成\nliveOutput 就变 null，卡片立刻销毁——实测表现为闪一下就没。\n\n改成挂在 LazyColumn 的尾巴 item 里（key=\"__active__\"，常驻挂载），\n条件是「本轮忙碌且本轮用过 browser」：从最后一条用户消息往后找\ntoolName == \"browser\"。这样整个回合期间预览都在，跨多次工具调用存活。\n\n代价是回合结束后卡片一并消失。若需要回看，从工作台面板进。\n"
 }
