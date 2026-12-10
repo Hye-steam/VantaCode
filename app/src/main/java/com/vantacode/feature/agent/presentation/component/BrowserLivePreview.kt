@@ -1,11 +1,6 @@
 package com.vantacode.feature.agent.presentation.component
 
-import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.view.View
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -39,27 +34,29 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.vantacode.feature.agent.domain.tool.browser.BrowserManager
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+/** 镜像刷新间隔。8 帧/秒够看出画面在动，又不至于把主线程压满。 */
+private const val FRAME_INTERVAL_MS = 120L
+
+/** 静止多久后降低刷新频率，省电。 */
+private const val IDLE_INTERVAL_MS = 600L
 
 /**
  * 浏览器实时预览卡。
  *
- * 两段式，和 muse 的观感一致：
+ * 画面来自 **主 WebView 的窗口帧**（PixelCopy），不是另开一个 WebView 重新加载。
+ * 这点决定了它是不是真「实时」：
  *
- *   运行中 → 独立 WebView 实时渲染（画面真的在动）
- *   结束后 → 抓一张静态图，销毁 WebView，卡片继续显示那张图
+ *   另开 WebView + loadUrl → 只跟 URL，AI 在同一页里滚动/点击时预览纹丝不动，
+ *                            而且每次切 URL 都要重新加载，慢一拍
+ *   PixelCopy 抓主 WebView 帧 → 与主浏览器画面完全一致，滚动、点击、填表全都同步
  *
- * 为什么结束后要抓图而不是留着 WebView：
- * 留着会让一个 WebView 常驻（几十 MB），而且页面在后台还在跑定时器；
- * 直接销毁又会白屏——用户看不到刚才 AI 看了什么。抓图两头都解决。
- *
- * 为什么另开 WebView 而不是镜像主实例：主 WebView 挂在工作台面板上，
- * 同一实例不能同时挂两处；而抓帧方案每次都要把图层切成软件层再重绘，
- * 做成连续预览会持续拖慢主 WebView。
+ * 代价：需要主 WebView 在窗口里（浏览器面板开着）。面板关掉时抓不到帧，
+ * 这时退回显示最后一帧 + 提示用户点「打开标签页」。
  */
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun BrowserLivePreview(
     browserManager: BrowserManager,
@@ -71,42 +68,25 @@ internal fun BrowserLivePreview(
     val activeTab = state.activeTab
     val targetUrl = activeTab?.url.orEmpty()
 
-    var previewWebView by remember { mutableStateOf<WebView?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var loadedUrl by remember { mutableStateOf<String?>(null) }
-    // 回合结束时抓的静态图。非 null 表示已进入「已完成」态，改显示这张图。
-    var snapshot by remember { mutableStateOf<Bitmap?>(null) }
+    // 当前显示的画面：运行中由镜像循环不断更新；回合结束后停住。
+    var frame by remember { mutableStateOf<Bitmap?>(null) }
+    // 抓不到帧（面板没开）时提示用户
+    var noFrame by remember { mutableStateOf(false) }
 
-    // URL 变化时同步。只在真正变化时导航，AI 连续操作同一页面不会反复刷新。
-    LaunchedEffect(targetUrl) {
-        val wv = previewWebView ?: return@LaunchedEffect
-        if (targetUrl.isBlank() || targetUrl == loadedUrl) return@LaunchedEffect
-        loading = true
-        wv.loadUrl(targetUrl)
-        loadedUrl = targetUrl
-    }
-
-    // 回合结束：抓图，抓到才销毁 WebView。
-    //
-    // 关键：AndroidView 的渲染不能依赖 active。之前用 liveMode = active && snapshot == null
-    // 控制渲染，active 一变 false 就把 WebView 从组合里摘掉了，previewWebView 变 null，
-    // 抓图那步拿到空值，snapshot 永远为 null——卡片停在「画面准备中…」（实测现象）。
-    // 现在改成「抓到图才切换」，WebView 在抓完之前一直留在组合里。
+    // 镜像循环：只在 active 时跑，回合结束后自然停止，画面停在最后一帧。
     LaunchedEffect(active) {
-        if (active) {
-            snapshot = null
-            return@LaunchedEffect
-        }
-        val wv = previewWebView ?: return@LaunchedEffect
-        delay(300)
-        val shot = captureBitmap(wv)
-        if (shot != null) {
-            snapshot = shot
-            loading = false
-            previewWebView = null
-            wv.stopLoading()
-            wv.loadUrl("about:blank")
-            wv.destroy()
+        if (!active) return@LaunchedEffect
+        while (isActive) {
+            val bmp = browserManager.captureLiveFrame()
+            if (bmp != null) {
+                frame = bmp
+                noFrame = false
+                delay(FRAME_INTERVAL_MS)
+            } else {
+                noFrame = true
+                // 抓不到就慢一点重试，别空转
+                delay(IDLE_INTERVAL_MS)
+            }
         }
     }
 
@@ -124,11 +104,8 @@ internal fun BrowserLivePreview(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = when {
-                    targetUrl.isBlank() -> "等待打开页面"
-                    loading -> "加载中…"
-                    else -> activeTab?.title?.takeIf { it.isNotBlank() } ?: targetUrl
-                },
+                text = activeTab?.title?.takeIf { it.isNotBlank() }
+                    ?: targetUrl.ifBlank { "等待打开页面" },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -143,7 +120,7 @@ internal fun BrowserLivePreview(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            if (loading) {
+            if (active && noFrame) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(12.dp),
                     strokeWidth = 1.5.dp
@@ -151,7 +128,7 @@ internal fun BrowserLivePreview(
             }
         }
 
-        // 画面区：底色不透明，避免壁纸透上来显得发白
+        // 画面区。底色纯白，保证任何情况下都不会透出壁纸。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -160,7 +137,7 @@ internal fun BrowserLivePreview(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.White)
         ) {
-            val shot = snapshot
+            val shot = frame
             when {
                 shot != null -> Image(
                     bitmap = shot.asImageBitmap(),
@@ -168,52 +145,26 @@ internal fun BrowserLivePreview(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                targetUrl.isBlank() -> Text(
-                    text = "AI 还没有打开任何页面",
+                noFrame -> Column(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "浏览器面板未打开，看不到实时画面",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.Black.copy(alpha = 0.55f)
+                    )
+                    Text(
+                        text = "点下方「打开标签页」即可同步",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.Black.copy(alpha = 0.4f)
+                    )
+                }
+                else -> Text(
+                    text = "正在同步画面…",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black.copy(alpha = 0.4f),
                     modifier = Modifier.align(Alignment.Center)
-                )
-                else -> AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            // 不透明底色：加载失败时 WebView 默认透明，
-                            // 会把 App 壁纸透上来，看起来像白屏。
-                            setBackgroundColor(android.graphics.Color.WHITE)
-                            settings.apply {
-                                javaScriptEnabled = true
-                                domStorageEnabled = true
-                                setSupportZoom(false)
-                                builtInZoomControls = false
-                                displayZoomControls = false
-                                userAgentString = browserManager.state.value.currentUserAgent
-                                    .takeIf { it.isNotBlank() } ?: userAgentString
-                            }
-                            webViewClient = object : WebViewClient() {
-                                /** 与主 WebView 同样的 scheme 白名单，防止跳到 baiduboxapp:// 变空白。 */
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?, request: android.webkit.WebResourceRequest?
-                                ): Boolean {
-                                    val u = request?.url?.toString().orEmpty()
-                                    val scheme = u.substringBefore(':', "").lowercase()
-                                    return scheme !in PREVIEW_ALLOWED_SCHEMES
-                                }
-
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                    loading = true
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    loading = false
-                                }
-                            }
-                            // 只读：吃掉所有触摸，避免用户误操作干扰 AI
-                            setOnTouchListener { _, _ -> true }
-                            previewWebView = this
-                        }
-                    },
-                    update = { /* URL 同步由 LaunchedEffect 负责 */ }
                 )
             }
         }
@@ -230,42 +181,4 @@ internal fun BrowserLivePreview(
             }
         }
     }
-
-    // 离开组合时销毁
-    DisposableEffect(Unit) {
-        onDispose {
-            previewWebView?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                destroy()
-            }
-            previewWebView = null
-        }
-    }
 }
-
-/**
- * 把 WebView 当前画面抓成 Bitmap。
- *
- * 必须临时切软件层：硬件层下 Canvas 读不到 GPU 帧缓冲，抓出来是全黑。
- * 抓完还原，避免影响后续渲染。
- */
-private fun captureBitmap(wv: WebView): Bitmap? = runCatching {
-    val w = wv.width
-    val h = wv.height
-    if (w <= 0 || h <= 0) return null
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
-    val oldLayer = wv.layerType
-    wv.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-    try {
-        wv.draw(canvas)
-    } finally {
-        wv.setLayerType(oldLayer, null)
-    }
-    bmp
-}.getOrNull()
-
-/** 预览 WebView 允许加载的 scheme，与 BrowserManager 的白名单保持一致。 */
-private val PREVIEW_ALLOWED_SCHEMES =
-    setOf("http", "https", "about", "data", "javascript", "file", "blob")

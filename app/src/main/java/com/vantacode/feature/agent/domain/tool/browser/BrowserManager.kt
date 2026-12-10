@@ -1896,6 +1896,48 @@ class BrowserManager @Inject constructor(
     suspend fun screenshotIfVisible(tabId: String? = null): AgentImage? =
         if (isVisible(tabId)) screenshot(tabId) else null
 
+    /**
+     * 从主 WebView 实时抓一帧，给聊天里的预览卡用。
+     *
+     * 与 [screenshot] 的区别：那个走 LAYER_TYPE_SOFTWARE 重绘，几十到上百毫秒，
+     * 适合偶尔截一张；这个用 PixelCopy 直接拿窗口合成后的帧，几毫秒，
+     * 可以每秒抓 8-10 次做实时镜像。
+     *
+     * 返回 null 表示主 WebView 当前不在窗口里（面板没开），拿不到帧。
+     */
+    suspend fun captureLiveFrame(tabId: String? = null): android.graphics.Bitmap? =
+        withContext(Dispatchers.Main) {
+            val tab = findTab(tabId ?: activeTabId) ?: return@withContext null
+            val wv = tab.webView
+            if (!isVisible(tabId) || wv.width <= 0 || wv.height <= 0) return@withContext null
+            val loc = IntArray(2)
+            wv.getLocationInWindow(loc)
+            if (loc[0] < 0 || loc[1] < 0) return@withContext null
+
+            val deferred = CompletableDeferred<android.graphics.Bitmap?>()
+            // PixelCopy 需要 Activity 的 window；WebView 的 context 可能是
+            // ContextThemeWrapper，必须递归解包，直接强转会拿到 null。
+            val activity = wv.context.findActivity()
+            if (activity == null) return@withContext null
+            runCatching {
+                val bmp = android.graphics.Bitmap.createBitmap(
+                    wv.width, wv.height, android.graphics.Bitmap.Config.ARGB_8888
+                )
+                android.view.PixelCopy.request(
+                    activity.window,
+                    android.graphics.Rect(loc[0], loc[1], loc[0] + wv.width, loc[1] + wv.height),
+                    bmp,
+                    { result ->
+                        if (result == android.view.PixelCopy.SUCCESS) deferred.complete(bmp)
+                        else deferred.complete(null)
+                    },
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                )
+            }.onFailure { deferred.complete(null) }
+
+            withTimeoutOrNull(600) { deferred.await() }
+        }
+
     /** 当前标签是否有待处理的文件选择请求。 */
     fun hasPendingFileChooser(tabId: String? = null): Boolean =
         findTab(tabId ?: activeTabId)?.pendingFileCallback != null
@@ -2086,4 +2128,19 @@ class BrowserManager @Inject constructor(
             .replace("\\n", "\n").replace("\\r", "\r").replace("\\t", "\t")
             .replace("\\\"", "\"").replace("\\'", "'").replace("\\\\", "\\")
     }
+}
+
+/**
+ * 从 Context 里解包出 Activity。
+ *
+ * WebView 的 context 常是 ContextThemeWrapper / ContextWrapper，
+ * 直接 `as? Activity` 会拿到 null，必须逐层拆包。
+ */
+private fun android.content.Context.findActivity(): android.app.Activity? {
+    var ctx: android.content.Context? = this
+    while (ctx != null) {
+        if (ctx is android.app.Activity) return ctx
+        ctx = (ctx as? android.content.ContextWrapper)?.baseContext
+    }
+    return null
 }
