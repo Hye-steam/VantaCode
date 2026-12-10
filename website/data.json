@@ -1,0 +1,46 @@
+{
+  "generated_at": "2026-12-10T07:28:32Z",
+  "generated_date": "2026-12-10",
+  "plugin_count": 43,
+  "products": {
+    "android": {
+      "name": "VantaCode 安卓版",
+      "version_display": "v5.9.40",
+      "tag": "v5.9.40",
+      "asset_name": "VantaCode-5.9.40.apk",
+      "asset_ext": "APK",
+      "size_bytes": 40295485,
+      "size_mib": "38.4 MiB",
+      "published_date": "2026-12-08",
+      "url": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.40/VantaCode-5.9.40.apk",
+      "sha256": null,
+      "release_count": 44
+    },
+    "gate-android": {
+      "name": "VantaGate 安卓版",
+      "version_display": "2.19",
+      "tag": "vantagate-v2.19",
+      "asset_name": "VantaGate-2.19.apk",
+      "asset_ext": "APK",
+      "size_bytes": 24135688,
+      "size_mib": "23.0 MiB",
+      "published_date": "2026-11-30",
+      "url": "https://github.com/Hye-steam/VantaCode/releases/download/vantagate-v2.19/VantaGate-2.19.apk",
+      "sha256": null,
+      "release_count": 16
+    },
+    "gate-desktop": {
+      "name": "VantaGate 桌面版",
+      "version_display": "v2.17.0",
+      "tag": "vantagate-desktop-v2.17.0",
+      "asset_name": "VantaGate-2.17.0-win64.zip",
+      "asset_ext": "ZIP",
+      "size_bytes": 316731566,
+      "size_mib": "302.1 MiB",
+      "published_date": "2026-11-27",
+      "url": "https://github.com/Hye-steam/VantaCode/releases/download/vantagate-desktop-v2.17.0/VantaGate-2.17.0-win64.zip",
+      "sha256": "097d2d9192145717f03ea57c846d426bd9a20640b8a10ef3e4b397daf5cc60c2",
+      "release_count": 1
+    }
+  }
+}
