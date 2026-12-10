@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.53",
-  "versionCode": 182,
-  "tag": "v5.9.53",
-  "publishedAt": "2026-12-10T12:29:51Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.53/VantaCode-5.9.53.apk",
-  "assetName": "VantaCode-5.9.53.apk",
-  "assetSize": 40306105,
-  "sha256": "dff4faac8dc68b9a083e79bb76686aa2f273e48525a431b6d70ffb9011cc2f86",
-  "notes": "修预览卡抓图失败：WebView 在抓图前就被摘掉了\n\n实测现象：卡片停在「画面准备中…」，壁纸透上来。\n\n根因：渲染条件写成 liveMode = active && snapshot == null。\nactive 变 false 的瞬间 liveMode 也变 false，AndroidView 立刻从组合里\n移除，previewWebView 被回收成 null；抓图那一步拿到空值，\nsnapshot 永远为 null。\n\n改成渲染只看 snapshot：抓到图之前 WebView 一直留在组合里，\n抓到才切换成静态图并销毁。\n\n顺带删掉多余的「画面准备中」分支（现在 else 就是 AndroidView）。\n"
+  "versionName": "5.9.54",
+  "versionCode": 183,
+  "tag": "v5.9.54",
+  "publishedAt": "2026-12-10T13:22:12Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.54/VantaCode-5.9.54.apk",
+  "assetName": "VantaCode-5.9.54.apk",
+  "assetSize": 40307849,
+  "sha256": "660bc83b6e53bc4bbabd797eb142deeb02f8da2c931e7f47cc15122ded1d6a82",
+  "notes": "fix: 修复设置页 OOM 崩溃与上下文压缩卡死\n\n设置页崩溃（java.lang.OutOfMemoryError，heap 255/256MB）：\n\n- MessagePersistenceUseCase: historyCache 改为 LRU，条目上限 3、估算\n  字节上限 32MB。原先是裸 HashMap 且只在单会话 invalidate 时移除，\n  27762 条消息的历史快照（实测 186MB）全量常驻堆。\n- ModelMetadataService: 新增 parseLock 串行化 6.9MB 模型目录的 JSON\n  解析。刷新链路与 resolve 链路原先各自建一棵完整 JsonElement 树，\n  两份同时存活把 heap 顶到 255MB 越过 growth limit。\n- StorageUsageScanner: scan() 逐项包 OutOfMemoryError（Error 不被\n  catch(Exception) 捕获，从后台调度器抛出直接杀进程）；File.listFiles\n  统一走 listFilesSafely；dirSize 每 4096 条目查堆水位，低于 2% 提前终止。\n- SettingsViewModel: 日志查看器不再 readLines 全量读 5MB 日志再取尾，\n  改为线性扫描只保留末尾 1200 行。\n\n上下文压缩卡死：\n\n- ContextCompactor 的 catch 分支原先只打日志返回原历史。原历史本身超\n  预算，导致每轮重试、每轮超限，会话彻底无法继续（日志中三次上游 400：\n  code=11133 参数被拒、code=11158 账号不支持该模型）。新增\n  fallbackCompaction：摘要模型不可用时从尾部保留上下文、把丢弃的头部\n  压成清单摘要并接上上一次摘要，落库后立即生效。\n"
 }
