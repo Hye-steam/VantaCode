@@ -147,6 +147,9 @@ internal fun BrowserLivePreview(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
+                            // 不透明底色：页面加载失败时 WebView 默认透明，
+                            // 会把 App 背景壁纸透上来，看起来像白屏/乱码。
+                            setBackgroundColor(android.graphics.Color.WHITE)
                             settings.apply {
                                 javaScriptEnabled = true
                                 domStorageEnabled = true
@@ -160,6 +163,19 @@ internal fun BrowserLivePreview(
                             }
                             // 所有导航留在预览内，不跳到系统浏览器
                             webViewClient = object : WebViewClient() {
+                                /**
+                                 * 与主 WebView 同样的 scheme 白名单。
+                                 * 百度这类移动站会 redirect 到 baiduboxapp:// 唤起 App，
+                                 * 预览 WebView 不拦的话会直接变成空白页。
+                                 */
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?, request: android.webkit.WebResourceRequest?
+                                ): Boolean {
+                                    val u = request?.url?.toString().orEmpty()
+                                    val scheme = u.substringBefore(':', "").lowercase()
+                                    return scheme !in PREVIEW_ALLOWED_SCHEMES
+                                }
+
                                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                                     loading = true
                                 }
@@ -204,3 +220,7 @@ internal fun BrowserLivePreview(
         }
     }
 }
+
+/** 预览 WebView 允许加载的 scheme，与 BrowserManager 的白名单保持一致。 */
+private val PREVIEW_ALLOWED_SCHEMES =
+    setOf("http", "https", "about", "data", "javascript", "file", "blob")
