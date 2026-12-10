@@ -74,14 +74,11 @@ internal fun BrowserLivePreview(
     var previewWebView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(false) }
     var loadedUrl by remember { mutableStateOf<String?>(null) }
-    // 回合结束时抓的静态图。非 null 表示已进入「已完成」态，不再渲染 WebView。
+    // 回合结束时抓的静态图。非 null 表示已进入「已完成」态，改显示这张图。
     var snapshot by remember { mutableStateOf<Bitmap?>(null) }
-    // 允许渲染 WebView：active 且还没抓图
-    val liveMode = active && snapshot == null
 
     // URL 变化时同步。只在真正变化时导航，AI 连续操作同一页面不会反复刷新。
-    LaunchedEffect(targetUrl, liveMode) {
-        if (!liveMode) return@LaunchedEffect
+    LaunchedEffect(targetUrl) {
         val wv = previewWebView ?: return@LaunchedEffect
         if (targetUrl.isBlank() || targetUrl == loadedUrl) return@LaunchedEffect
         loading = true
@@ -89,22 +86,28 @@ internal fun BrowserLivePreview(
         loadedUrl = targetUrl
     }
 
-    // 回合结束：抓图后销毁 WebView。
-    // 稍等一下再抓，避免抓到刚切换页面时的空白帧。
+    // 回合结束：抓图，抓到才销毁 WebView。
+    //
+    // 关键：AndroidView 的渲染不能依赖 active。之前用 liveMode = active && snapshot == null
+    // 控制渲染，active 一变 false 就把 WebView 从组合里摘掉了，previewWebView 变 null，
+    // 抓图那步拿到空值，snapshot 永远为 null——卡片停在「画面准备中…」（实测现象）。
+    // 现在改成「抓到图才切换」，WebView 在抓完之前一直留在组合里。
     LaunchedEffect(active) {
         if (active) {
-            // 新一轮开始：清掉旧图，回到实时模式
             snapshot = null
             return@LaunchedEffect
         }
         val wv = previewWebView ?: return@LaunchedEffect
-        delay(350)
-        snapshot = captureBitmap(wv)
-        loading = false
-        previewWebView = null
-        wv.stopLoading()
-        wv.loadUrl("about:blank")
-        wv.destroy()
+        delay(300)
+        val shot = captureBitmap(wv)
+        if (shot != null) {
+            snapshot = shot
+            loading = false
+            previewWebView = null
+            wv.stopLoading()
+            wv.loadUrl("about:blank")
+            wv.destroy()
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -171,7 +174,7 @@ internal fun BrowserLivePreview(
                     color = Color.Black.copy(alpha = 0.4f),
                     modifier = Modifier.align(Alignment.Center)
                 )
-                liveMode -> AndroidView(
+                else -> AndroidView(
                     modifier = Modifier.fillMaxSize(),
                     factory = { ctx ->
                         WebView(ctx).apply {
@@ -211,12 +214,6 @@ internal fun BrowserLivePreview(
                         }
                     },
                     update = { /* URL 同步由 LaunchedEffect 负责 */ }
-                )
-                else -> Text(
-                    text = "画面准备中…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color.Black.copy(alpha = 0.4f),
-                    modifier = Modifier.align(Alignment.Center)
                 )
             }
         }
