@@ -54,6 +54,7 @@ import com.vantacode.feature.agent.domain.tool.browser.BrowserManager
 internal fun BrowserLivePreview(
     browserManager: BrowserManager,
     onOpenInPanel: () -> Unit,
+    active: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val state by browserManager.state.collectAsState()
@@ -72,6 +73,15 @@ internal fun BrowserLivePreview(
         loading = true
         wv.loadUrl(targetUrl)
         loadedUrl = targetUrl
+    }
+
+    // 回合结束：停止继续加载，画面停在最后一帧。
+    // 不销毁 WebView——销毁会让卡片变空白，而这里要的就是「保留刚才看到的页面」。
+    LaunchedEffect(active) {
+        if (!active) {
+            loading = false
+            previewWebView?.stopLoading()
+        }
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -100,6 +110,14 @@ internal fun BrowserLivePreview(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (!active) {
+                Text(
+                    text = "已完成",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(6.dp))
+            }
             if (loading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(12.dp),

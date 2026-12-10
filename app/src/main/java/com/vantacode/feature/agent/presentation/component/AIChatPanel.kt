@@ -835,8 +835,9 @@ fun AIChatPanel(
     // 本轮是否用过 browser：从最后一条用户消息往后找工具调用。
     // 用「本轮」而不是「当前正在跑的工具」：navigate/click 这类调用结束得很快，
     // 预览卡如果跟着单次调用挂就会一闪就没（实测现象），必须跨整个回合存活。
-    val browserUsedThisTurn = remember(messages, isBusy) {
-        if (!isBusy) return@remember false
+    // 不限制 isBusy：回合结束后卡片保留（与 muse 一致，用户能回看刚才看了什么），
+    // 直到下一条用户消息发出才自然隐去。
+    val browserUsedThisTurn = remember(messages) {
         val lastUserIdx = messages.indexOfLast { it.role == MessageRole.USER }
         messages.drop(if (lastUserIdx < 0) 0 else lastUserIdx + 1)
             .any { it.toolName == "browser" }
@@ -1725,7 +1726,8 @@ fun AIChatPanel(
                                 if (browserUsedThisTurn) {
                                     BrowserLivePreview(
                                         browserManager = viewModel.browserManager,
-                                        onOpenInPanel = onNavigateToBrowser
+                                        onOpenInPanel = onNavigateToBrowser,
+                                        active = isBusy
                                     )
                                 }
                                 if (showReasoning) {
