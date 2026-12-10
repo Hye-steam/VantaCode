@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.56",
-  "versionCode": 184,
-  "tag": "v5.9.56",
-  "publishedAt": "2026-12-10T14:51:01Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.56/VantaCode-5.9.56.apk",
-  "assetName": "VantaCode-5.9.56.apk",
-  "assetSize": 40308517,
-  "sha256": "b0e8f9ca6184c5deed0eb281df1eb134337552c7ac9425ebb0940d0578e56fb2",
-  "notes": "fix: 补 AgentDatabaseOversizeRepair 的导入\n"
+  "versionName": "5.9.58",
+  "versionCode": 185,
+  "tag": "v5.9.58",
+  "publishedAt": "2026-12-10T16:13:56Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.58/VantaCode-5.9.58.apk",
+  "assetName": "VantaCode-5.9.58.apk",
+  "assetSize": 40310361,
+  "sha256": "d8ac4649d710c6bfb40800d04d2f2fb9977833bf8b5e2a8573ee4daf6efa61b3",
+  "notes": "ci: versionCode 回写失败不再阻断发版\n\n#53 的 APK 已构建、签名、Verify APK 全部成功，却因为末尾的\nPersist version code 步骤 gh api 写入失败而整体标记失败，\nPublish release 被跳过，导致包没有发布出来。\n\nAPK 才是产物，仓库元数据不该连坐：\n\n- Persist version code 失败降为 ::warning:: 并 exit 0\n- Publish version manifest 的 gh api 加容错，失败只警告\n- Publish release 的 if 从 success() 语义改为 !cancelled()，\n  保证前序元数据步骤失败时仍能发出 APK\n"
 }
