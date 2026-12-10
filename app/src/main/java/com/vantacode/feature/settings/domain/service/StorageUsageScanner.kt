@@ -61,17 +61,33 @@ class StorageUsageScanner @Inject constructor(
     fun scan(): Flow<StorageEntry> = flow {
         val job = currentCoroutineContext()[Job]
         val cancelled: () -> Boolean = { job?.isActive == false }
+        var budgetExhausted = false
 
-        emit(chatEntry())
-        emit(cacheEntry(cancelled))
-        emit(logsEntry())
-        emit(apkEntry())
-        emit(checkpointsEntry(cancelled))
-        emit(imagesEntry())
-        emit(otherDataEntry(cancelled))
-        emit(aiConfigEntry(cancelled))
-        emit(workspacesEntry(cancelled))
-        emit(containerEntry(cancelled))
+        /** 单项计算包住 OOM：堆已近乎耗尽时 [File.listFiles] 会在内部数组分配上直接抛 Error，
+         *  它会穿透所有 catch(Exception)，从后台调度器抛出直接杀死进程（日志里的 32 字节分配失败即此类）。
+         *  捕获后标记预算耗尽，后续大目录项全部跳过，只保留已算出的结果。 */
+        suspend fun emitSafely(build: suspend () -> StorageEntry) {
+            if (budgetExhausted) return
+            val entry = try {
+                build()
+            } catch (e: OutOfMemoryError) {
+                budgetExhausted = true
+                FileLogger.w(TAG, "统计存储占用时堆耗尽，停止本次统计", e)
+                return
+            }
+            emit(entry)
+        }
+
+        emitSafely { chatEntry() }
+        emitSafely { cacheEntry(cancelled) }
+        emitSafely { logsEntry() }
+        emitSafely { apkEntry() }
+        emitSafely { checkpointsEntry(cancelled) }
+        emitSafely { imagesEntry() }
+        emitSafely { otherDataEntry(cancelled) }
+        emitSafely { aiConfigEntry(cancelled) }
+        emitSafely { workspacesEntry(cancelled) }
+        emitSafely { containerEntry(cancelled) }
     }.flowOn(Dispatchers.IO)
 
     /** App 私有目录所在存储卷的容量。 */
@@ -122,9 +138,9 @@ class StorageUsageScanner @Inject constructor(
         val nameById = runCatching { containerSettingsRepository.customProfilesFlow.first() }
             .getOrDefault(emptyList())
             .associate { it.id to it.name }
-        val dirs = context.filesDir.listFiles { f: File ->
+        val dirs = listFilesSafely(context.filesDir) { f ->
             f.isDirectory && (f.name == ROOTFS_DIR || f.name.startsWith("${ROOTFS_DIR}_")) && f.name != IMAGES_DIR
-        }?.sortedBy { it.name } ?: emptyList()
+        }.sortedBy { it.name }
 
         val details = mutableListOf<StorageDetail>()
         var total = 0L
@@ -142,12 +158,12 @@ class StorageUsageScanner @Inject constructor(
         // 占用最大的那个容器再下钻一层：容器里吃掉几个 G 的通常是 /usr 与 /root 下的构建缓存，
         // 只看总量看不出来。
         largest?.let { (dir, _) ->
-            dir.listFiles { f: File -> f.isDirectory }
-                ?.map { it.name to dirSize(it, cancelled) }
-                ?.filter { it.second > 0 }
-                ?.sortedByDescending { it.second }
-                ?.take(TOP_SUBDIRS)
-                ?.forEach { (name, size) ->
+            listFilesSafely(dir) { f -> f.isDirectory }
+                .map { it.name to dirSize(it, cancelled) }
+                .filter { it.second > 0 }
+                .sortedByDescending { it.second }
+                .take(TOP_SUBDIRS)
+                .forEach { (name, size) ->
                     details += StorageDetail(label = "/$name", bytes = size, indent = true)
                 }
         }
@@ -157,7 +173,7 @@ class StorageUsageScanner @Inject constructor(
     /** 容器镜像包：已下载或导入的 rootfs 压缩包，逐个文件列出。 */
     private fun imagesEntry(): StorageEntry {
         val dir = File(context.filesDir, IMAGES_DIR)
-        val files = dir.listFiles { f: File -> f.isFile }?.sortedByDescending { it.length() } ?: emptyList()
+        val files = listFilesSafely(dir) { f -> f.isFile }.sortedByDescending { it.length() }
         return StorageEntry(
             category = StorageCategory.ContainerImages,
             bytes = files.sumOf { it.length() },
@@ -168,7 +184,7 @@ class StorageUsageScanner @Inject constructor(
     /** 工作区：App 内置的 `filesDir/projects`，按项目列出，并标出其中的聊天附件。 */
     private fun workspacesEntry(cancelled: () -> Boolean): StorageEntry {
         val root = File(context.filesDir, PROJECTS_DIR)
-        val projects = root.listFiles { f: File -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
+        val projects = listFilesSafely(root) { f -> f.isDirectory }.sortedBy { it.name }
         val details = projects.map { project ->
             val attachments = dirSize(File(project, ATTACHMENTS_RELATIVE), cancelled)
             StorageDetail(
@@ -179,7 +195,7 @@ class StorageUsageScanner @Inject constructor(
                 }
             )
         }
-        val looseFiles = root.listFiles { f: File -> f.isFile }?.sumOf { it.length() } ?: 0L
+        val looseFiles = listFilesSafely(root) { f -> f.isFile }.sumOf { it.length() }
         return StorageEntry(StorageCategory.Workspaces, details.sumOf { it.bytes } + looseFiles, details)
     }
 
@@ -190,17 +206,16 @@ class StorageUsageScanner @Inject constructor(
             toolOutputStore.outputDir.name to StorageDetailKey.TOOL_OUTPUT,
             visionSessionStore.sessionDir.name to StorageDetailKey.VISION_SESSIONS
         )
-        val details = root.listFiles { f: File -> f.isDirectory }
-            ?.map {
+        val details = listFilesSafely(root) { f -> f.isDirectory }
+            .map {
                 StorageDetail(
                     label = it.name,
                     bytes = dirSize(it, cancelled),
                     key = cleanableKeys[it.name]
                 )
             }
-            ?.filter { it.bytes > 0 }
-            ?.sortedByDescending { it.bytes }
-            ?: emptyList()
+            .filter { it.bytes > 0 }
+            .sortedByDescending { it.bytes }
         return StorageEntry(StorageCategory.AiConfig, dirSize(root, cancelled), details)
     }
 
@@ -229,9 +244,9 @@ class StorageUsageScanner @Inject constructor(
 
     /** 其他数据：filesDir 里未被上述分类覆盖的部分（DataStore、背景图、字体、SSH 私钥等）加 shared_prefs。 */
     private fun otherDataEntry(cancelled: () -> Boolean): StorageEntry {
-        val rest = context.filesDir.listFiles()?.filterNot { file ->
+        val rest = listFilesSafely(context.filesDir).filterNot { file ->
             file.name in CLASSIFIED_DIRS || file.name == ROOTFS_DIR || file.name.startsWith("${ROOTFS_DIR}_")
-        }?.sumOf { dirSize(it, cancelled) } ?: 0L
+        }.sumOf { dirSize(it, cancelled) }
         val prefs = context.filesDir.parentFile?.let { dirSize(File(it, PREFS_DIR), cancelled) } ?: 0L
         return StorageEntry(StorageCategory.OtherData, rest + prefs)
     }
@@ -251,7 +266,15 @@ class StorageUsageScanner @Inject constructor(
     private fun clearDirContents(dir: File): Long {
         if (!dir.isDirectory) return 0L
         var freed = 0L
-        dir.listFiles()?.forEach { child ->
+        // 不走 listFilesSafely：清理正是内存紧张时用户会做的事，不能因堆水位检查而跳过。
+        // 这里只包 OOM，让列举失败退化为「本次没清到」而不是进程崩溃。
+        val children = try {
+            dir.listFiles()?.toList().orEmpty()
+        } catch (e: OutOfMemoryError) {
+            FileLogger.w(TAG, "列举待清理目录时堆耗尽: ${dir.absolutePath}", e)
+            emptyList()
+        }
+        children.forEach { child ->
             val size = dirSize(child)
             if (runCatching { child.deleteRecursively() }.getOrDefault(false)) freed += size
         }
@@ -289,10 +312,14 @@ class StorageUsageScanner @Inject constructor(
             if (runCatching { Files.isSymbolicLink(path) }.getOrDefault(false)) return 0L
             if (target.isFile) return target.length()
             var total = 0L
-            runCatching {
+            var visited = 0
+            try {
                 Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
                     override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                         if (attrs.isRegularFile) total += attrs.size()
+                        // 每 4096 个条目查一次水位：堆已接近上限时提前收手，
+                        // 不等到遍历自身分配失败才被动抛 OOM。
+                        if ((++visited and 0xFFF) == 0 && isHeapCritical()) return FileVisitResult.TERMINATE
                         return if (cancelled()) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
                     }
 
@@ -300,10 +327,46 @@ class StorageUsageScanner @Inject constructor(
                         FileVisitResult.CONTINUE
 
                     override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult =
-                        if (cancelled()) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
+                        if (cancelled() || isHeapCritical()) FileVisitResult.TERMINATE else FileVisitResult.CONTINUE
                 })
-            }.onFailure { FileLogger.w(TAG, "统计目录占用失败: ${target.absolutePath}", it) }
+            } catch (e: OutOfMemoryError) {
+                FileLogger.w(TAG, "统计目录占用时堆耗尽，返回部分结果: ${target.absolutePath}", e)
+            } catch (e: Exception) {
+                FileLogger.w(TAG, "统计目录占用失败: ${target.absolutePath}", e)
+            }
             return total
+        }
+
+        /**
+         * 目录列举的 OOM 安全包装。
+         *
+         * [File.listFiles] 在枚举时先分配文件名数组；堆将满时会在这次分配上直接抛 OOM。
+         * 存储页正是被这个 32 字节分配失败推崩的（日志 20:43:55 worker-15）。
+         * 堆紧张时提前返回空，不把统计功能的价格换成进程崩溃。
+         */
+        internal fun listFilesSafely(dir: File, filter: (File) -> Boolean = { true }): List<File> {
+            if (isHeapCritical()) {
+                FileLogger.w(TAG, "堆紧张，跳过目录列举: ${dir.absolutePath}")
+                return emptyList()
+            }
+            return try {
+                dir.listFiles { f -> filter(f) }?.toList() ?: emptyList()
+            } catch (e: OutOfMemoryError) {
+                FileLogger.w(TAG, "列举目录时堆耗尽: ${dir.absolutePath}", e)
+                emptyList()
+            }
+        }
+
+        /**
+         * 堆是否已进入危险区：剩余可用低于 6MB 时继续扫目录只会在分配上直接 OOM。
+         *
+         * 阈值按 heap 大小取 2%（大堆设备也不会过早收手），并限制上下界。
+         */
+        private fun isHeapCritical(): Boolean {
+            val runtime = Runtime.getRuntime()
+            val free = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+            val threshold = (runtime.maxMemory() / 50).coerceIn(4L * 1024 * 1024, 12L * 1024 * 1024)
+            return free < threshold
         }
     }
 }

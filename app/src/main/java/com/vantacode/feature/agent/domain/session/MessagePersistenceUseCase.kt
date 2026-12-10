@@ -28,12 +28,23 @@ class MessagePersistenceUseCase @Inject constructor(
     /** agent_messages 表变更版本号：任何写路径（含 rewind 删除、压缩标记、冷启动清理）触发递增，
      *  作为 [buildHistory] 缓存的失效信号。InvalidationTracker 监听表级变更，覆盖所有 DAO 写入。 */
     private val dbVersion = java.util.concurrent.atomic.AtomicLong(0)
-    private val historyCache = HashMap<String, HistoryEntry>()
+
+    /**
+     * 重建后的历史缓存，按访问顺序淘汰（LRU）。
+     *
+     * 长会话的历史可占上百 MB：数万条消息的 content/toolArgs 快照全部常驻，且原先只在单会话
+     * invalidate 时移除，切会话积累后永不释放。此处同时限制条目数与估算字节，任一超限即从最久
+     * 未访问的一端淘汰，把重建成本换回可控的内存占用。
+     */
+    private val historyCache = LinkedHashMap<String, HistoryEntry>(8, 0.75f, true)
+    private var historyCacheBytes = 0L
 
     private class HistoryEntry(
         val version: Long,
         val pendingToolMarker: String,
-        val messages: List<AgentMessage>
+        val messages: List<AgentMessage>,
+        /** 该条目的估算堆占用（UTF-16 字符数 × 2 + 每条消息固定开销）。 */
+        val bytes: Long
     )
 
     init {
@@ -134,8 +145,53 @@ class MessagePersistenceUseCase @Inject constructor(
     fun invalidateHistory(sessionId: String) {
         dbVersion.incrementAndGet()
         synchronized(historyCache) {
-            historyCache.remove(sessionId)
+            historyCache.remove(sessionId)?.let { historyCacheBytes -= it.bytes }
         }
+    }
+
+    /**
+     * 按条目数与估算字节淘汰最久未访问的历史，直至回到上限内。
+     *
+     * 只保留单条目的语义：正在使用的会话刚被 get 置为最新，不会成为淘汰对象；
+     * 条目数下限 1 保证至少在内存里留一份，避免每轮重建。
+     */
+    private fun trimHistoryCache() {
+        while (historyCache.size > MAX_HISTORY_CACHE_ENTRIES ||
+            (historyCacheBytes > MAX_HISTORY_CACHE_BYTES && historyCache.size > 1)
+        ) {
+            val eldest = historyCache.entries.iterator()
+            if (!eldest.hasNext()) break
+            historyCacheBytes -= eldest.next().value.bytes
+            eldest.remove()
+        }
+    }
+
+    /**
+     * 估算一份历史的堆占用。
+     *
+     * 不追求精确：只统计字符串（最常见的占用实体，UTF-16 下每字符 2 字节）与每条消息的
+     * 对象/集合固定开销。图片 base64 已由落库层剥离，不在历史里。
+     */
+    private fun estimateHistoryBytes(messages: List<AgentMessage>): Long {
+        var total = 0L
+        for (message in messages) {
+            total += HISTORY_MESSAGE_OVERHEAD_BYTES
+            when (message) {
+                is AgentMessage.UserMessage -> {
+                    total += message.content.length * 2L
+                    message.images.forEach { total += HISTORY_IMAGE_OVERHEAD_BYTES }
+                }
+                is AgentMessage.AssistantMessage -> {
+                    total += message.content.length * 2L
+                    message.toolCalls.forEach { total += it.arguments.toString().length * 2L + HISTORY_MESSAGE_OVERHEAD_BYTES }
+                }
+                is AgentMessage.ToolResultMessage -> {
+                    total += message.result.length * 2L
+                    total += (message.modelResult?.length ?: 0) * 2L
+                }
+            }
+        }
+        return total
     }
 
     suspend fun rewindConversation(sessionId: String, cutoff: Long) {
@@ -168,6 +224,15 @@ class MessagePersistenceUseCase @Inject constructor(
         private const val MAX_IMAGE_CACHE_ENTRIES = 12
         /** 图片 base64 缓存总字节上限（base64 为原始大小的 ~4/3，48MB 约可存 36MB 原始图片）。 */
         private const val MAX_IMAGE_CACHE_BYTES = 48L * 1024 * 1024
+
+        /** 历史缓存最多保留的会话数。切会话频繁也不会无限积累。 */
+        private const val MAX_HISTORY_CACHE_ENTRIES = 3
+        /** 历史缓存总估算字节上限。按 heap 256MB、此缓存不超 1/8 取 32MB。 */
+        private const val MAX_HISTORY_CACHE_BYTES = 32L * 1024 * 1024
+        /** 估算时每条消息的对象与集合固定开销（粗略值与）。 */
+        private const val HISTORY_MESSAGE_OVERHEAD_BYTES = 256L
+        /** 估算时每个图片附件的固定开销（只算元数据，base64 不常驻历史）。 */
+        private const val HISTORY_IMAGE_OVERHEAD_BYTES = 128L
 
         /** 内嵌 base64 图片 data URL（`data:image/...;base64,...`）。 */
         private val INLINE_BASE64_IMAGE = Regex("""data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=\r\n]+""")
@@ -244,8 +309,12 @@ class MessagePersistenceUseCase @Inject constructor(
         val messages = withContext(Dispatchers.IO) {
             buildHistoryUncached(sessionId, pendingToolMarker)
         }
+        val entry = HistoryEntry(version, pendingToolMarker, messages, estimateHistoryBytes(messages))
         synchronized(historyCache) {
-            historyCache[sessionId] = HistoryEntry(version, pendingToolMarker, messages)
+            historyCache.remove(sessionId)?.let { historyCacheBytes -= it.bytes }
+            historyCache[sessionId] = entry
+            historyCacheBytes += entry.bytes
+            trimHistoryCache()
         }
         return messages
     }

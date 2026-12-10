@@ -34,8 +34,17 @@ class ModelMetadataService @Inject constructor(
     private val json = Json { ignoreUnknownKeys = true }
     private val activeCatalogParses = java.util.concurrent.atomic.AtomicInteger(0)
 
-    /** 串行化目录加载：并发的 resolve 会同时穿透 [cached] 未命中的空窗，各自把 5MB 目录读盘并解析一遍。 */
+    /** 串行化目录加载：并发的 resolve 会同时穿透 [cached] 未命中的空窗，各自把 6.9MB 目录读盘并解析一遍。 */
     private val catalogLock = Mutex()
+
+    /**
+     * 串行化 JSON 解析本身。
+     *
+     * 启动时刷新链路（网络体）与 resolve 链路（磁盘缓存）会同时把 6.9MB 目录交给 kotlinx.serialization，
+     * 每份解析都要先建出一棵完整 JsonElement 树（实测单份 +60~100MB）。两棵同时存活即把 heap 顶到
+     * 255MB 并触发 OOM。两份 JSON 完全相同，没有并行的必要：后到者等到锁后先看 [cached]，已有人填好就直接复用。
+     */
+    private val parseLock = Mutex()
 
     /** 统一拉取器：模型元数据从独立数据分支拉取，避免每日机器产物污染 main。 */
     private val repoFetcher = RepoDataFetcher(context, branch = MODELS_BRANCH)
@@ -89,9 +98,21 @@ class ModelMetadataService @Inject constructor(
                 else -> null
             } ?: return@withContext
             if (body.isBlank()) return@withContext
-            // 解析放在锁外：持锁解析 5MB 目录会让同时进来的 resolve（发送消息前的必经路径）一直排队。
-            runCatching { parseCatalogWithDiagnostics(body, "refresh").also { fresh -> catalogLock.withLock { cached = fresh } } }
-                .onFailure { FileLogger.w(TAG, "解析模型元数据失败", it) }
+            // 解析串行化：启动刷新与 resolve 会同时拿着同一份目录，并行解析两份 JsonElement 树正是 OOM 的峰值来源。
+            // 得锁后重新确认 cached：另一条链路可能刚解析完并写入，直接复用即可。
+            val alreadyLoaded = parseLock.withLock {
+                if (cached != null) {
+                    true
+                } else {
+                    try {
+                        cached = parseCatalogWithDiagnostics(body, "refresh")
+                    } catch (e: Exception) {
+                        FileLogger.w(TAG, "解析模型元数据失败", e)
+                    }
+                    false
+                }
+            }
+            if (alreadyLoaded) return@withContext
         }
     }
 
@@ -109,10 +130,12 @@ class ModelMetadataService @Inject constructor(
             details = "operation=$readStartedNs chars=${diskBody?.length ?: 0} present=${diskBody != null}"
         )
         diskBody?.let { body ->
-            runCatching { parseCatalogWithDiagnostics(body, "disk") }.getOrNull()?.let {
-                cached = it
-                return it
+            // 走 parseLock 而不是就地解析：刷新链路可能正在解析同一份目录，等它完成再用 cached。
+            val parsed = parseLock.withLock {
+                cached ?: runCatching { parseCatalogWithDiagnostics(body, "disk") }.getOrNull()
+                    ?.also { cached = it }
             }
+            if (parsed != null) return parsed
         }
 
         loadCatalogFromAssets()?.let {

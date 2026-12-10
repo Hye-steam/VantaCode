@@ -195,13 +195,98 @@ class ContextCompactor @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            FileLogger.e(TAG, "压缩上下文失败，保留原历史", e)
+            FileLogger.e(TAG, "摘要模型调用失败，降级为本地截断", e)
             onEvent(AgentEvent.CompactionFailed(e.message ?: e.javaClass.simpleName))
-            return unchanged
+            // 降级：摘要调不通（模型不支持、上游 400、账号无权限等）时不能原样返回旧历史。
+            // 旧历史本身就超预算，原样返回等于每轮重试一次、每轮都超限，会话彻底卡死。
+            // 这里改用本地生成的极简摘要替代头部，至少把上下文压回预算内。
+            return runCatching { fallbackCompaction(messages, sessionId, systemPrompt, tools, inputBudget, estimatedTokens) }
+                .getOrElse { fallbackError ->
+                    FileLogger.e(TAG, "本地截断降级也失败，保留原历史", fallbackError)
+                    unchanged
+                }
         } finally {
             aiProvider.maxOutputTokens = originalOutputLimit
             onEvent(AgentEvent.CompactionFinished)
         }
+    }
+
+    /**
+     * 不依赖任何模型调用的降级压缩：保留最近上下文，把被丢弃的头部压成一条本地摘要。
+     *
+     * 摘要内容只列事实清单（各条消息的角色与首行），不请模型归纳——本路径存在的理由就是模型调不通。
+     * 目标是「把上下文拉回预算内且不丢最近的工具状态」，不追求摘要质量。
+     */
+    private suspend fun fallbackCompaction(
+        messages: List<AgentMessage>,
+        sessionId: String?,
+        systemPrompt: String,
+        tools: List<AgentTool>,
+        inputBudget: Int,
+        originalTokens: Int
+    ): CompactionResult {
+        if (messages.isEmpty()) return CompactionResult(messages, compacted = false)
+        // 固定开销（系统提示词 + 工具定义）先占住预算，再从最近往回累加消息。
+        // splitIndex 初始为末尾：即使最后一条单独就超预算，首轮也因 splitIndex == size 不 break，至少保留它。
+        var splitIndex = messages.size
+        var retained = ContextTokenEstimator.estimate(systemPrompt, emptyList(), tools)
+        for (index in messages.indices.reversed()) {
+            val next = ContextTokenEstimator.estimate(messages[index])
+            if (retained + next > inputBudget && splitIndex < messages.size) break
+            retained += next
+            splitIndex = index
+        }
+        splitIndex = CompactionText.adjustSplitIndex(messages, splitIndex)
+        val dropped = messages.take(splitIndex)
+        val tail = messages.drop(splitIndex)
+        if (dropped.isEmpty()) return CompactionResult(messages, compacted = false)
+
+        val markerId = UUID.randomUUID().toString()
+        val summaryId = UUID.randomUUID().toString()
+
+        val summary = buildString {
+            // 上一次压缩的摘要也在被丢弃的头部里：原样接着往下接，否则多轮压缩后早期目标会彻底丢失。
+            extractPreviousSummary(dropped)?.takeIf { it.isNotBlank() }?.let {
+                append(it.trimEnd()).append("\n\n")
+            }
+            append("【本地截断摘要】摘要模型不可用，以下是被丢弃的 ").append(dropped.size).append(" 条历史概览：\n")
+            // 只列角色与首行，不展开全文：降级路径本身就是为了省内存与 token。
+            dropped.forEach { message ->
+                val line = when (message) {
+                    is AgentMessage.UserMessage -> "user: " + message.content.lineSequence().firstOrNull().orEmpty()
+                    is AgentMessage.AssistantMessage -> "assistant: " + message.content.lineSequence().firstOrNull().orEmpty()
+                    is AgentMessage.ToolResultMessage -> "tool[${message.toolName}]: " + message.result.lineSequence().firstOrNull().orEmpty()
+                }
+                append("- ").append(line.take(160)).append('\n')
+            }
+        }
+        val compacted = listOf(
+            AgentMessage.UserMessage(id = markerId, content = CONTEXT_COMPACTION_MARKER),
+            AgentMessage.AssistantMessage(id = summaryId, content = summary)
+        ) + tail
+        val compactedTokens = ContextTokenEstimator.estimate(systemPrompt, compacted, tools)
+        // 必须落库：不落库的话下一轮 buildHistory 会把满历史从数据库里重建回来，降级等于白做，
+        // 上下文依旧超预算。丢弃的头部消息按 [commitCompaction] 的语义标记为已压缩。
+        if (sessionId != null && dropped.all { it.id.isNotBlank() }) {
+            runCatching {
+                agentMessageDao.commitCompaction(
+                    sessionId = sessionId,
+                    headIds = dropped.map { it.id }.distinct(),
+                    messages = listOf(
+                        AgentMessageEntity(id = markerId, sessionId = sessionId, role = MessageRole.USER.name,
+                            content = CONTEXT_COMPACTION_MARKER, timestamp = messagePersistenceUseCase.nextTimestamp(),
+                            isCompactionMarker = true),
+                        AgentMessageEntity(id = summaryId, sessionId = sessionId, role = MessageRole.ASSISTANT.name,
+                            content = summary, timestamp = messagePersistenceUseCase.nextTimestamp(),
+                            isContextSummary = true)
+                    ),
+                    summaryId = summaryId
+                )
+                messagePersistenceUseCase.invalidateHistory(sessionId)
+            }.onFailure { FileLogger.e(TAG, "降级压缩结果落库失败（内存态仍生效）", it) }
+        }
+        FileLogger.i(TAG, "本地截断降级完成：丢弃 ${dropped.size} 条，$originalTokens → $compactedTokens tokens")
+        return CompactionResult(compacted, compacted = true)
     }
 
     private suspend fun summarize(provider: AIProvider, sessionId: String?, messages: List<AgentMessage>): String {

@@ -2110,6 +2110,25 @@ class SettingsViewModel @Inject constructor(
     private val logLinePrefixRegex = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} (?:VERBOSE|DEBUG|INFO|WARN|ERROR) """)
 
     /**
+     * 从文件尾部截取最后 [maxLines] 行，同时给出总行数。
+     *
+     * 逐段往回读而不是整文件 readLines：按天日志可达 5MB，整份拆成上万个 String 会长期占据堆内存；
+     * 而界面只展示末尾一小段。只保留需要的尾部内容，总行数另外用流式扫一遍统计。
+     */
+    private fun readLogTailLines(file: java.io.File, maxLines: Int): Pair<List<String>, Int> {
+        val tail = ArrayDeque<String>()
+        var totalLines = 0
+        file.bufferedReader(Charsets.UTF_8).use { reader ->
+            reader.forEachLine { line ->
+                totalLines++
+                if (tail.size >= maxLines) tail.removeFirst()
+                tail.addLast(line)
+            }
+        }
+        return tail.toList() to totalLines
+    }
+
+    /**
      * 按 MCP server 过滤日志：命中的标准日志行连同其后的堆栈续行一并保留。
      * 堆栈续行本身不含 tag 与 server 名，逐行匹配会把报错的堆栈整段丢掉。
      */
@@ -2167,21 +2186,22 @@ class SettingsViewModel @Inject constructor(
                         )
                     }
 
-                    val rawLines = selected.readLines(Charsets.UTF_8)
+                    // 从尾部倒着读，只保留最后 MAX_LOG_LINES 行：按天日志可达 5MB、上万行，
+                    // readLines 会把整份文件拆成上万个 String 常驻堆内存，正是设置页在低内存时的崩点。
+                    val (visibleLines, totalLines) = readLogTailLines(selected, MAX_LOG_LINES)
                     val filteredLines = if (filterServerName.isNullOrBlank()) {
-                        rawLines
+                        visibleLines
                     } else {
-                        filterMcpServerLines(rawLines, filterServerName)
+                        filterMcpServerLines(visibleLines, filterServerName)
                     }
-                    val visibleLines = filteredLines.takeLast(MAX_LOG_LINES)
 
                     LogViewerUiState(
                         files = files.map { it.name },
                         selectedFileName = selected.name,
                         filterServerName = filterServerName,
-                        content = visibleLines.joinToString("\n"),
-                        totalLines = filteredLines.size,
-                        shownLines = visibleLines.size
+                        content = filteredLines.joinToString("\n"),
+                        totalLines = totalLines,
+                        shownLines = filteredLines.size
                     )
                 }.getOrElse { e ->
                     LogViewerUiState(
