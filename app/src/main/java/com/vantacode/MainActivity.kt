@@ -631,9 +631,13 @@ fun AppNavigation(
     // AI 遇到验证码/扫码/短信验证这类做不了的事会挂起 handoff，
     // 这时自动切到浏览器面板：用户看到的是真实页面（截图抓不到跨域 iframe，
     // reCAPTCHA 那种截图全是黑的），手动过完点「我已完成」，AI 继续。
-    // 放在 openWorkbench 定义之后，否则前向引用编译不过。
+    //
+    // 这里自己取一份 browserManager：AppNavigation 是顶层 Composable，
+    // 拿不到 Activity 的 @Inject 成员。BrowserManager 是 @Singleton，
+    // 与路由里 hiltViewModel() 取到的是同一个实例。
+    val browserVmForTakeover: com.vantacode.feature.browser.presentation.BrowserViewModel = hiltViewModel()
     LaunchedEffect(Unit) {
-        browserManager.state
+        browserVmForTakeover.browserManager.state
             .map { it.takeoverRequest != null }
             .distinctUntilChanged()
             .collect { needHost ->
