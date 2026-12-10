@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.54",
-  "versionCode": 183,
-  "tag": "v5.9.54",
-  "publishedAt": "2026-12-10T13:22:12Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.54/VantaCode-5.9.54.apk",
-  "assetName": "VantaCode-5.9.54.apk",
-  "assetSize": 40307849,
-  "sha256": "660bc83b6e53bc4bbabd797eb142deeb02f8da2c931e7f47cc15122ded1d6a82",
-  "notes": "fix: 修复设置页 OOM 崩溃与上下文压缩卡死\n\n设置页崩溃（java.lang.OutOfMemoryError，heap 255/256MB）：\n\n- MessagePersistenceUseCase: historyCache 改为 LRU，条目上限 3、估算\n  字节上限 32MB。原先是裸 HashMap 且只在单会话 invalidate 时移除，\n  27762 条消息的历史快照（实测 186MB）全量常驻堆。\n- ModelMetadataService: 新增 parseLock 串行化 6.9MB 模型目录的 JSON\n  解析。刷新链路与 resolve 链路原先各自建一棵完整 JsonElement 树，\n  两份同时存活把 heap 顶到 255MB 越过 growth limit。\n- StorageUsageScanner: scan() 逐项包 OutOfMemoryError（Error 不被\n  catch(Exception) 捕获，从后台调度器抛出直接杀进程）；File.listFiles\n  统一走 listFilesSafely；dirSize 每 4096 条目查堆水位，低于 2% 提前终止。\n- SettingsViewModel: 日志查看器不再 readLines 全量读 5MB 日志再取尾，\n  改为线性扫描只保留末尾 1200 行。\n\n上下文压缩卡死：\n\n- ContextCompactor 的 catch 分支原先只打日志返回原历史。原历史本身超\n  预算，导致每轮重试、每轮超限，会话彻底无法继续（日志中三次上游 400：\n  code=11133 参数被拒、code=11158 账号不支持该模型）。新增\n  fallbackCompaction：摘要模型不可用时从尾部保留上下文、把丢弃的头部\n  压成清单摘要并接上上一次摘要，落库后立即生效。\n"
+  "versionName": "5.9.56",
+  "versionCode": 184,
+  "tag": "v5.9.56",
+  "publishedAt": "2026-12-10T14:51:01Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.56/VantaCode-5.9.56.apk",
+  "assetName": "VantaCode-5.9.56.apk",
+  "assetSize": 40308517,
+  "sha256": "b0e8f9ca6184c5deed0eb281df1eb134337552c7ac9425ebb0940d0578e56fb2",
+  "notes": "fix: 补 AgentDatabaseOversizeRepair 的导入\n"
 }
