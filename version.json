@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.41",
-  "versionCode": 175,
-  "tag": "v5.9.41",
-  "publishedAt": "2026-12-10T09:25:13Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.41/VantaCode-5.9.41.apk",
-  "assetName": "VantaCode-5.9.41.apk",
-  "assetSize": 40298817,
-  "sha256": "b024232b7f0ec73f228386f4bf58c7f6c44811165c9deea1cfd1849bb9d97930",
-  "notes": "聊天里加浏览器实时预览卡\n\nAI 调用 browser 工具时，工具卡片下方嵌一个只读 WebView 显示当前页面，\n跟着主 WebView 的 URL 走，用户能实时看到 AI 正在看什么。\n\n为什么另开一个 WebView 而不是镜像主实例：\n主 WebView 已经挂在工作台面板上，同一实例不能同时挂两处；\n抓帧方案每次都要把图层切成软件层再重绘，做成连续预览会持续拖慢主 WebView。\n\n预览只读：吃掉所有触摸事件，避免用户误操作干扰 AI 的自动化。\n要交互请点「打开标签页」跳到工作台面板。\n\n只在运行中的 browser 工具下渲染（liveOutput != null），\n历史消息不挂——否则每条工具调用都拖一张预览卡，聊天会被刷得很长。\n"
+  "versionName": "5.9.43",
+  "versionCode": 176,
+  "tag": "v5.9.43",
+  "publishedAt": "2026-12-10T09:43:37Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.43/VantaCode-5.9.43.apk",
+  "assetName": "VantaCode-5.9.43.apk",
+  "assetSize": 40299057,
+  "sha256": "e41f4a6715a1972b6dba6dfdbb58691fa1627d619b2b98d66bf453d8f7680495",
+  "notes": "实时预览改为回合结束后保留\n\nmuse 的卡片是保留的：工具早就结束，卡片还在，标「已完成」+ 静态缩略图。\n之前那版限定 isBusy，回合结束就销毁，用户看不到刚才 AI 看了什么。\n\n改动：\n- browserUsedThisTurn 去掉 isBusy 限制，回合结束后卡片继续显示，\n  直到下一条用户消息发出才自然隐去\n- 新增 active 参数：false 时停止继续加载，画面停在最后一帧\n  （不销毁 WebView——销毁会让卡片变空白）\n- 顶栏在结束后显示「已完成」\n"
 }
