@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.45",
-  "versionCode": 177,
-  "tag": "v5.9.45",
-  "publishedAt": "2026-12-10T10:08:27Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.45/VantaCode-5.9.45.apk",
-  "assetName": "VantaCode-5.9.45.apk",
-  "assetSize": 40299845,
-  "sha256": "37f70ef962b4c9e53e6ccec672387bbd20f049db5275b23ff12a243b9d3ca7c6",
-  "notes": "预览 WebView 也拦外部 scheme，并给不透明底色\n\n5.9.43 打开百度后预览卡整块白屏：主 WebView 那时还没拦 baiduboxapp://，\n标签页 URL 变成那个无效 scheme，预览跟着 loadUrl 过去，\nWebView 加载失败后默认透明，把壁纸透上来就成了白屏。\n\n两处修：\n- 预览 WebView 补上同样的 scheme 白名单\n- setBackgroundColor(WHITE)，加载失败时也不会透出壁纸\n"
+  "versionName": "5.9.46",
+  "versionCode": 178,
+  "tag": "v5.9.46",
+  "publishedAt": "2026-12-10T10:19:28Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.46/VantaCode-5.9.46.apk",
+  "assetName": "VantaCode-5.9.46.apk",
+  "assetSize": 40300905,
+  "sha256": "2d53c3608835084f1247f9f2c04f725665d92f0428bba4afdb12cb577c6ee854",
+  "notes": "浏览器加指纹补丁与 UA 清理\n\n实测 bot.sannysoft.com 暴露的 WebView 固有特征：\n  window.chrome            -> undefined（真实 Chrome 是 object）\n  navigator.plugins        -> 0 个\n  navigator.plugins 类型   -> 不是 PluginArray\n  Notification.permission  -> denied\n\nnavigator.webdriver 本来就是 false（WebView 不是自动化框架），不用改。\n\nBrowserStealth 在每次 onPageStarted 注入补丁——导航会重建 JS 上下文，\n只注一次等于没注。补丁本身幂等，重复执行无副作用。\n\n另外 UA 默认带 wv 标记与 Version/4.0，等于自报 WebView，一并去掉；\n保留真实设备型号与 Chrome 版本，伪造过头反而更可疑。\n\nPOST 提交本身没问题（实测 httpbin 返回 200 且表单数据完整），\n之前那次失败是 email 字段的 required 校验静默拦截，不是 bug。\n"
 }
