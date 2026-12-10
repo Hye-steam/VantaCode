@@ -179,32 +179,38 @@ fun BrowserScreen(
     }
 
     // AI 挂起的接管请求：提示用户手动完成它做不了的事（验证码/扫码/短信）
-    state.takeoverRequest?.let { req ->
-        BrowserTakeoverBanner(
-            request = req,
-            onDone = { browserManager.clearTakeover() }
-        )
-    }
+    // 必须放进 Scaffold 内：Scaffold 自己是个 Surface，直接写在它前面会被盖住，
+    // 用户就看不到按钮（实测现象：handoff 已挂起但界面无提示）。
+    val takeover = state.takeoverRequest
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            BrowserTopBar(
-                tabId = state.activeTabId,
-                title = activeTab?.title.orEmpty(),
-                url = activeTab?.url.orEmpty(),
-                loading = activeTab?.loading == true,
-                isEditing = isEditingAddress,
-                onEditingChange = { isEditingAddress = it },
-                embedded = embedded,
-                onNavigateBack = onNavigateBack,
-                onReload = { scope.launchBrowserOp { browserManager.reload() } },
-                onNavigate = { url ->
-                    isEditingAddress = false
-                    scope.launchBrowserOp { browserManager.navigate(url) }
+            Column {
+                BrowserTopBar(
+                    tabId = state.activeTabId,
+                    title = activeTab?.title.orEmpty(),
+                    url = activeTab?.url.orEmpty(),
+                    loading = activeTab?.loading == true,
+                    isEditing = isEditingAddress,
+                    onEditingChange = { isEditingAddress = it },
+                    embedded = embedded,
+                    onNavigateBack = onNavigateBack,
+                    onReload = { scope.launchBrowserOp { browserManager.reload() } },
+                    onNavigate = { url ->
+                        isEditingAddress = false
+                        scope.launchBrowserOp { browserManager.navigate(url) }
+                    }
+                )
+                // 接管提示紧跟地址栏，保证始终可见
+                takeover?.let { req ->
+                    BrowserTakeoverBanner(
+                        request = req,
+                        onDone = { browserManager.clearTakeover() }
+                    )
                 }
-            )
+            }
         },
         bottomBar = {
             BrowserBottomBar(
