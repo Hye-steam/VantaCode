@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.40",
-  "versionCode": 174,
-  "tag": "v5.9.40",
-  "publishedAt": "2026-12-08T07:49:51Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode-Desktop/releases/download/v5.9.40/VantaCode-5.9.40.apk",
-  "assetName": "VantaCode-5.9.40.apk",
-  "assetSize": 40295485,
-  "sha256": "1639d08ce21478bc91bd73c9938cc3db541e13a16d7818ee61bee7385bc4d084",
-  "notes": "检查更新改走静态清单，避开 VPN 下的 API 限流；撤语音功能；版本行可点检查更新"
+  "versionName": "5.9.41",
+  "versionCode": 175,
+  "tag": "v5.9.41",
+  "publishedAt": "2026-12-10T09:25:13Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.41/VantaCode-5.9.41.apk",
+  "assetName": "VantaCode-5.9.41.apk",
+  "assetSize": 40298817,
+  "sha256": "b024232b7f0ec73f228386f4bf58c7f6c44811165c9deea1cfd1849bb9d97930",
+  "notes": "聊天里加浏览器实时预览卡\n\nAI 调用 browser 工具时，工具卡片下方嵌一个只读 WebView 显示当前页面，\n跟着主 WebView 的 URL 走，用户能实时看到 AI 正在看什么。\n\n为什么另开一个 WebView 而不是镜像主实例：\n主 WebView 已经挂在工作台面板上，同一实例不能同时挂两处；\n抓帧方案每次都要把图层切成软件层再重绘，做成连续预览会持续拖慢主 WebView。\n\n预览只读：吃掉所有触摸事件，避免用户误操作干扰 AI 的自动化。\n要交互请点「打开标签页」跳到工作台面板。\n\n只在运行中的 browser 工具下渲染（liveOutput != null），\n历史消息不挂——否则每条工具调用都拖一张预览卡，聊天会被刷得很长。\n"
 }
