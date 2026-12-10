@@ -212,12 +212,17 @@ class BrowserTool @Inject constructor(
                     ?: args["reason"]?.jsonPrimitive?.contentOrNull?.trim()
                     ?: "需要人工处理（验证码 / 登录 / 短信验证等）"
                 FileLogger.i(TAG, "handoff: $reason")
-                browserManager.requestTakeover(reason)
+                // 挂起等用户处理完（最长 5 分钟）。立即返回会让 AI 以为事情办完了，
+                // 而实际用户还没操作，后续步骤全打在旧页面上。
+                val done = browserManager.requestTakeover(reason)
                 buildOk(action, mapOf(
-                    "status" to JsonPrimitive("waiting_for_host"),
+                    "status" to JsonPrimitive(if (done) "host_finished" else "host_timeout"),
                     "reason" to JsonPrimitive(reason),
                     "url" to JsonPrimitive(browserManager.state.value.url),
-                    "hint" to JsonPrimitive("已通知用户在浏览器面板手动处理。用户完成后会继续，你也可以用 screenshot 看当前状态。")
+                    "hint" to JsonPrimitive(
+                        if (done) "用户已处理完毕，可以用 screenshot 或 getText 确认当前页面状态，然后继续。"
+                        else "等待超时（5 分钟），用户可能没看到提示。先 screenshot 看看当前状态，再决定重试还是换路。"
+                    )
                 ), tabId = tabId)
             }
 

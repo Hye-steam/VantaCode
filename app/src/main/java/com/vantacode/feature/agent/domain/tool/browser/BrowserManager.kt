@@ -22,6 +22,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.ValueCallback
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.webkit.WebSettingsCompat
@@ -33,6 +34,7 @@ import com.vantacode.feature.workspace.domain.FileAccessProvider
 import com.vantacode.feature.workspace.domain.PathHomeResolver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -208,6 +210,14 @@ class BrowserManager @Inject constructor(
         private const val DIALOG_TIMEOUT_MS = 30_000L
         const val MAX_TABS = 10
         /**
+         * handoff 等待用户处理的上限。
+         *
+         * 给 5 分钟：验证码、扫码、短信验证的真实耗时就在这个量级，
+         * 再长会让 AI 任务挂死，再短用户来不及。超时后返回 false，
+         * AI 自行判断是重试还是放弃。
+         */
+        const val TAKEOVER_TIMEOUT_MS = 5 * 60 * 1000L
+        /**
          * WebView 内允许加载的 scheme。其余（baiduboxapp://、intent://、weixin:// 等）
          * 一律在 shouldOverrideUrlLoading 里拦下：移动站常靠它们唤起自家 App，
          * WebView 没有对应 App 时只会报 ERR_UNKNOWN_URL_SCHEME。
@@ -277,6 +287,8 @@ class BrowserManager @Inject constructor(
     var stealthEnabled: Boolean = true
     /** AI 挂起的接管请求，非 null 时 UI 提示用户手动处理。 */
     private var takeoverRequest: BrowserTakeoverRequest? = null
+    /** 用户点「我已完成」时完成它，让挂起的 handoff 返回。 */
+    private var takeoverDeferred: CompletableDeferred<Unit>? = null
 
     private val nightMode: Boolean get() = nightModeOverride ?: appDarkTheme
 
@@ -477,14 +489,14 @@ class BrowserManager @Inject constructor(
             override fun onShowFileChooser(
                 view: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,
-                fileChooserParams: FileChooserParams?
+                fileChooserParams: WebChromeClient.FileChooserParams?
             ): Boolean {
                 val tab = tabHolderRef() ?: return false
                 // 丢弃上一次未完成的请求，否则新请求永远拿不到回调
                 tab.pendingFileCallback?.onReceiveValue(null)
                 tab.pendingFileCallback = filePathCallback
                 tab.pendingFileAccept = fileChooserParams?.acceptTypes?.joinToString(",").orEmpty()
-                tab.pendingFileMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                tab.pendingFileMultiple = fileChooserParams?.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
                 publishState()
                 return true
             }
@@ -661,18 +673,37 @@ class BrowserManager @Inject constructor(
         }
     }
 
-    /** AI 请求宿主接管当前页面（验证码、扫码、短信等）。 */
-    fun requestTakeover(reason: String) {
+    /**
+     * AI 请求宿主接管当前页面（验证码、扫码、短信等）。
+     *
+     * **挂起直到用户点「我已完成」**。这是「全自动跑 + 卡住转人工」的关键：
+     * 如果立即返回，AI 会以为事情已经办完就接着往下走，实际用户还没操作。
+     *
+     * 超时后返回 false（用户可能走开了），AI 据此自行判断要不要继续等。
+     */
+    suspend fun requestTakeover(reason: String, timeoutMs: Long = TAKEOVER_TIMEOUT_MS): Boolean {
+        // 已有挂起请求：先让上一个返回，避免并发时互相覆盖
+        takeoverDeferred?.complete(Unit)
+        val deferred = CompletableDeferred<Unit>()
+        takeoverDeferred = deferred
         takeoverRequest = BrowserTakeoverRequest(reason = reason, url = state.value.url)
         publishState()
-    }
 
-    /** 宿主处理完后调这个清掉提示，AI 就可以接着跑了。 */
-    fun clearTakeover() {
+        val done = withTimeoutOrNull(timeoutMs) { deferred.await() } != null
         if (takeoverRequest != null) {
             takeoverRequest = null
             publishState()
         }
+        takeoverDeferred = null
+        return done
+    }
+
+    /** 宿主处理完后调这个清掉提示，AI 就可以接着跑了。 */
+    fun clearTakeover() {
+        takeoverRequest = null
+        takeoverDeferred?.complete(Unit)
+        takeoverDeferred = null
+        publishState()
     }
 
     // ================= User-Agent =================
