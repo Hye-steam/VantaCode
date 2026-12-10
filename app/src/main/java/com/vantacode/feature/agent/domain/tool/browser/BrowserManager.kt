@@ -127,7 +127,16 @@ data class BrowserState(
     val customUserAgent: String = "",
     val currentUserAgent: String = "",
     /** 面板可见时等待用户处理的网页对话框（alert/confirm/prompt）。 */
-    val pendingDialog: BrowserDialog? = null
+    val pendingDialog: BrowserDialog? = null,
+    /** 页面发起了文件选择，等宿主给文件（或取消）。 */
+    val pendingUpload: BrowserPendingUpload? = null,
+    /**
+     * AI 主动请求宿主接管。
+     *
+     * 遇到验证码、扫码登录、短信验证这类它做不了的事，就把它挂在这里，
+     * UI 据此弹提示并切到浏览器面板让用户手动处理。
+     */
+    val takeoverRequest: BrowserTakeoverRequest? = null
 ) {
     val activeTab: BrowserTabState? get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.firstOrNull()
     val url: String get() = activeTab?.url.orEmpty()
@@ -141,6 +150,27 @@ data class BrowserDialog(
     val type: String,
     val message: String,
     val defaultValue: String?
+)
+
+/** 页面发起的文件选择，等宿主给文件。 */
+data class BrowserPendingUpload(
+    /** 接受的 MIME 类型（逗号分隔），可能为空。 */
+    val accept: String,
+    /** 是否允许多选。 */
+    val multiple: Boolean
+)
+
+/**
+ * AI 把控制权交给宿主的请求。
+ *
+ * 触发场景：验证码、扫码登录、短信验证、需要真实用户确认的弹窗。
+ * AI 自己过不了，但又不能直接把任务判死——让用户手动做完，AI 再接着跑。
+ */
+data class BrowserTakeoverRequest(
+    /** 为什么需要人工，展示给用户看。 */
+    val reason: String,
+    /** 当前页面 URL，方便用户确认在哪个页面操作。 */
+    val url: String
 )
 
 data class BrowserConsoleEntry(
@@ -213,7 +243,13 @@ class BrowserManager @Inject constructor(
         var pendingDialogResult: JsResult? = null,
         var dialogTimeout: Runnable? = null,
         val pendingJsCalls: ConcurrentHashMap<String, CompletableDeferred<String>> = ConcurrentHashMap(),
-        var loadDeferred: CompletableDeferred<Result<String>>? = null
+        var loadDeferred: CompletableDeferred<Result<String>>? = null,
+        /** 页面发起的文件选择请求；非 null 表示正在等上传文件。 */
+        var pendingFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null,
+        /** 请求接受的 MIME 类型（逗号分隔），供 UI 提示用。 */
+        var pendingFileAccept: String = "",
+        /** 是否允许多选。 */
+        var pendingFileMultiple: Boolean = false
     ) {
         fun toState(): BrowserTabState = BrowserTabState(
             id = id,
@@ -239,6 +275,8 @@ class BrowserManager @Inject constructor(
     private var nightModeOverride: Boolean? = null
     /** 指纹补丁开关，默认开。个别站点可能因补丁反而异常，留一个关闭口。 */
     var stealthEnabled: Boolean = true
+    /** AI 挂起的接管请求，非 null 时 UI 提示用户手动处理。 */
+    private var takeoverRequest: BrowserTakeoverRequest? = null
 
     private val nightMode: Boolean get() = nightModeOverride ?: appDarkTheme
 
@@ -429,6 +467,28 @@ class BrowserManager @Inject constructor(
         }
 
         wv.webChromeClient = object : WebChromeClient() {
+            /**
+             * 文件上传。
+             *
+             * AI 无法弹系统文件选择器（那是用户交互），所以这里把请求挂到
+             * tab 上，由 BrowserTool 的 upload 动作提供路径，或者等宿主在面板里
+             * 手动选。长时间没人处理就回调 null，避免页面永久卡住。
+             */
+            override fun onShowFileChooser(
+                view: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+            ): Boolean {
+                val tab = tabHolderRef() ?: return false
+                // 丢弃上一次未完成的请求，否则新请求永远拿不到回调
+                tab.pendingFileCallback?.onReceiveValue(null)
+                tab.pendingFileCallback = filePathCallback
+                tab.pendingFileAccept = fileChooserParams?.acceptTypes?.joinToString(",").orEmpty()
+                tab.pendingFileMultiple = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                publishState()
+                return true
+            }
+
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 if (view != null && nightMode && newProgress in 15..30) {
                     applyNightModeTo(view)
@@ -480,6 +540,26 @@ class BrowserManager @Inject constructor(
         }
 
         wv.settings.javaScriptEnabled = true
+        // 下载：WebView 默认不处理，点击下载链接无任何反应。
+        // 交给 DownloadManager，落到公共下载目录，完成后系统通知可点开。
+        wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            runCatching {
+                val req = android.app.DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimeType)
+                    addRequestHeader("User-Agent", userAgent)
+                    addRequestHeader("Cookie", android.webkit.CookieManager.getInstance().getCookie(url))
+                    setNotificationVisibility(
+                        android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                    )
+                    // 文件名从 Content-Disposition 取，取不到就让系统按 URL 推断
+                    val name = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType)
+                    setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, name)
+                }
+                val dm = appContext.getSystemService(android.content.Context.DOWNLOAD_SERVICE)
+                    as android.app.DownloadManager
+                dm.enqueue(req)
+            }.onFailure { FileLogger.w(TAG, "下载入队失败: $url", it) }
+        }
         wv.settings.domStorageEnabled = true
         // 支持导航/渲染 file:// 本地页面；该默认值随 targetSdk 变化，显式开启避免被静默关闭
         wv.settings.allowFileAccess = true
@@ -568,8 +648,30 @@ class BrowserManager @Inject constructor(
                 userAgentPreset = currentUaPreset,
                 customUserAgent = currentCustomUa,
                 currentUserAgent = resolveCurrentUserAgent(),
-                pendingDialog = uiDialog
+                pendingDialog = uiDialog,
+                pendingUpload = tabs.firstOrNull { it.id == activeTabId }?.let { t ->
+                    if (t.pendingFileCallback == null) null
+                    else BrowserPendingUpload(
+                        accept = t.pendingFileAccept,
+                        multiple = t.pendingFileMultiple
+                    )
+                },
+                takeoverRequest = takeoverRequest
             )
+        }
+    }
+
+    /** AI 请求宿主接管当前页面（验证码、扫码、短信等）。 */
+    fun requestTakeover(reason: String) {
+        takeoverRequest = BrowserTakeoverRequest(reason = reason, url = state.value.url)
+        publishState()
+    }
+
+    /** 宿主处理完后调这个清掉提示，AI 就可以接着跑了。 */
+    fun clearTakeover() {
+        if (takeoverRequest != null) {
+            takeoverRequest = null
+            publishState()
         }
     }
 
@@ -1762,6 +1864,45 @@ class BrowserManager @Inject constructor(
 
     suspend fun screenshotIfVisible(tabId: String? = null): AgentImage? =
         if (isVisible(tabId)) screenshot(tabId) else null
+
+    /** 当前标签是否有待处理的文件选择请求。 */
+    fun hasPendingFileChooser(tabId: String? = null): Boolean =
+        findTab(tabId ?: activeTabId)?.pendingFileCallback != null
+
+    /**
+     * 回应页面发起的文件选择。
+     *
+     * [paths] 为空表示用户取消，回调 null 让页面自己处理。
+     * 路径可以是容器内路径或 content:// URI。
+     */
+    suspend fun submitFileChooser(
+        paths: List<String>,
+        tabId: String? = null
+    ): Boolean = withContext(Dispatchers.Main) {
+        val tab = findTab(tabId ?: activeTabId) ?: return@withContext false
+        val cb = tab.pendingFileCallback ?: return@withContext false
+        tab.pendingFileCallback = null
+        tab.pendingFileAccept = ""
+        tab.pendingFileMultiple = false
+        try {
+            if (paths.isEmpty()) {
+                cb.onReceiveValue(null)
+            } else {
+                val uris = paths.mapNotNull { p ->
+                    runCatching {
+                        if (p.startsWith("content://")) Uri.parse(p)
+                        else Uri.fromFile(java.io.File(p))
+                    }.getOrNull()
+                }.toTypedArray()
+                cb.onReceiveValue(if (uris.isEmpty()) null else uris)
+            }
+        } catch (e: Exception) {
+            FileLogger.w(TAG, "文件选择回调失败", e)
+            return@withContext false
+        }
+        publishState()
+        true
+    }
 
     suspend fun getViewportInfo(tabId: String? = null): String = withContext(Dispatchers.Main) {
         val tab = resolveTab(tabId)

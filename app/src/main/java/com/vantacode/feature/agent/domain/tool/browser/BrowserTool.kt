@@ -33,19 +33,21 @@ class BrowserTool @Inject constructor(
         const val DEFAULT_WAIT_TIMEOUT_MS = 10_000L
         const val DEFAULT_BACKBONE_DEPTH = 15
         const val DEFAULT_SCREENSHOT_DIR = "~/workspace/.aicode/browser-screenshots"
-        val READ_ONLY_ACTIONS = setOf("getText", "getHtml", "getBackbone", "screenshot", "console", "wait", "listTabs")
-    }
+        val READ_ONLY_ACTIONS = setOf("getText", "getHtml", "getBackbone", "screenshot", "console", "wait", "listTabs")    }
 
     override val name = "browser"
     override val description = "控制内置浏览器执行自动化操作，支持多标签与后台运行。" +
-        "需查看页面视觉内容时显式调用 action=\"screenshot\"。"
+        "需查看页面视觉内容时显式调用 action=\"screenshot\"。" +
+        "页面发起了文件选择时用 action=\"upload\" 提供文件路径。" +
+        "遇到验证码、扫码登录、短信验证这类无法自动完成的事，用 action=\"handoff\" " +
+        "把控制权交给用户手动处理，而不是直接放弃任务。"
     override val capabilities = setOf(ToolCapability.NETWORK_READ, ToolCapability.NETWORK_WRITE)
 
     private val actionEnum = listOf(
         "navigate", "evaluate", "click", "fill", "select", "hover", "press",
         "getText", "getHtml", "getBackbone", "screenshot", "console",
         "wait", "scroll", "dialog", "back", "forward", "reload",
-        "newTab", "closeTab", "selectTab", "listTabs"
+        "newTab", "closeTab", "selectTab", "listTabs", "upload", "handoff"
     )
 
     private val actionSchema: Map<String, Any> = mapOf(
@@ -57,7 +59,7 @@ class BrowserTool @Inject constructor(
     override val parameters = mapOf(
         "action" to ToolParameter("action", ParameterType.STRING, "操作类型，见枚举列表", true),
         "tabId" to ToolParameter("tabId", ParameterType.STRING, "目标标签页 ID（如 tab-1），缺省时作用于当前激活的标签页", false),
-        "path" to ToolParameter("path", ParameterType.STRING, "screenshot: 截图保存路径（可选，缺省默认保存在 ~/workspace/.aicode/browser-screenshots/）", false),
+        "path" to ToolParameter("path", ParameterType.STRING, "screenshot: 截图保存路径（可选，缺省默认保存在 ~/workspace/.aicode/browser-screenshots/）。upload: 要上传的文件路径（多个用逗号分隔；留空表示取消）", false),
         "url" to ToolParameter("url", ParameterType.STRING, "navigate/newTab: URL。支持 http(s)；本地文件支持 file:// 或容器路径（~/workspace/…、/etc/…）；无协议头时优先 https，失败回退 http；不像网址的输入则用内置搜索引擎（Bing）搜索", false),
         "script" to ToolParameter("script", ParameterType.STRING, "evaluate: JS 代码（支持 Promise/async）", false),
         "selector" to ToolParameter("selector", ParameterType.STRING,
@@ -176,6 +178,47 @@ class BrowserTool @Inject constructor(
                     "tabs" to JsonArray(tabs),
                     "activeTabId" to JsonPrimitive(browserManager.getActiveTabId())
                 ))
+            }
+
+            // 文件上传：页面弹了文件选择框，用这里指定的路径回应。
+            // 典型用法：先 click 触发选择框，再 upload 给路径。
+            "upload" -> {
+                if (!browserManager.hasPendingFileChooser(tabId)) {
+                    return buildError(
+                        action,
+                        "当前没有待处理的文件选择请求。先点击页面的上传按钮/输入框触发选择框，再调 upload。",
+                        "NO_PENDING_UPLOAD",
+                        tabId = tabId
+                    )
+                }
+                val raw = args["path"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val paths = if (raw.isEmpty()) emptyList() else raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                FileLogger.i(TAG, "upload: ${paths.size} 个文件")
+                val ok = browserManager.submitFileChooser(paths, tabId)
+                if (ok) {
+                    buildOk(action, mapOf(
+                        "status" to JsonPrimitive(if (paths.isEmpty()) "cancelled" else "submitted"),
+                        "files" to JsonArray(paths.map { JsonPrimitive(it) })
+                    ), tabId = tabId)
+                } else {
+                    buildError(action, "文件选择回调失败，页面可能已关闭", "UPLOAD_FAILED", tabId = tabId)
+                }
+            }
+
+            // 把控制权交给宿主：验证码、扫码登录、短信验证这类 AI 做不了的，
+            // 挂个请求让 UI 切到浏览器面板，用户手动做完再继续。
+            "handoff" -> {
+                val reason = args["text"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?: args["reason"]?.jsonPrimitive?.contentOrNull?.trim()
+                    ?: "需要人工处理（验证码 / 登录 / 短信验证等）"
+                FileLogger.i(TAG, "handoff: $reason")
+                browserManager.requestTakeover(reason)
+                buildOk(action, mapOf(
+                    "status" to JsonPrimitive("waiting_for_host"),
+                    "reason" to JsonPrimitive(reason),
+                    "url" to JsonPrimitive(browserManager.state.value.url),
+                    "hint" to JsonPrimitive("已通知用户在浏览器面板手动处理。用户完成后会继续，你也可以用 screenshot 看当前状态。")
+                ), tabId = tabId)
             }
 
             "navigate" -> {

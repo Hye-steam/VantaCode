@@ -86,11 +86,13 @@ import com.vantacode.core.util.FileLogger
 import com.vantacode.feature.agent.domain.tool.browser.BrowserDialog
 import com.vantacode.feature.agent.domain.tool.browser.BrowserManager
 import com.vantacode.feature.agent.domain.tool.browser.BrowserTabState
+import com.vantacode.feature.agent.domain.tool.browser.BrowserTakeoverRequest
 import com.vantacode.feature.agent.domain.tool.browser.BrowserUserAgentPreset
 import com.vantacode.feature.settings.presentation.component.SettingsDivider
 import com.vantacode.feature.settings.presentation.component.SettingsGroup
 import com.vantacode.feature.settings.presentation.component.SettingsRow
 import compose.icons.FeatherIcons
+import compose.icons.feathericons.AlertCircle
 import compose.icons.feathericons.ArrowLeft
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.ChevronLeft
@@ -173,6 +175,14 @@ fun BrowserScreen(
             onResolve = { accept, text ->
                 scope.launchBrowserOp { browserManager.resolveDialogFromUi(accept, text) }
             }
+        )
+    }
+
+    // AI 挂起的接管请求：提示用户手动完成它做不了的事（验证码/扫码/短信）
+    state.takeoverRequest?.let { req ->
+        BrowserTakeoverBanner(
+            request = req,
+            onDone = { browserManager.clearTakeover() }
         )
     }
 
@@ -1123,4 +1133,50 @@ private fun BrowserJsDialog(
             }
         }
     )
+}
+
+/**
+ * AI 把控制权交给宿主的提示条。
+ *
+ * 验证码、扫码登录、短信验证这些 AI 做不了，但它也不该直接判死——
+ * 提示用户手动做完，点「我已完成」后 AI 接着往下跑。
+ */
+@Composable
+private fun BrowserTakeoverBanner(
+    request: BrowserTakeoverRequest,
+    onDone: () -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = FeatherIcons.AlertCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "需要你手动处理",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+                Text(
+                    text = request.reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = onDone) {
+                Text("我已完成")
+            }
+        }
+    }
 }
