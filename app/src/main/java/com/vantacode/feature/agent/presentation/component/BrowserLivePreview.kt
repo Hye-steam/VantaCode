@@ -19,7 +19,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,26 +35,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vantacode.feature.agent.domain.tool.browser.BrowserManager
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-
-/** 镜像刷新间隔。8 帧/秒够看出画面在动，又不至于把主线程压满。 */
-private const val FRAME_INTERVAL_MS = 120L
-
-/** 静止多久后降低刷新频率，省电。 */
-private const val IDLE_INTERVAL_MS = 600L
 
 /**
- * 浏览器实时预览卡。
+ * 浏览器预览卡：回合结束后显示一张静态截图。
  *
- * 画面来自 **主 WebView 的窗口帧**（PixelCopy），不是另开一个 WebView 重新加载。
- * 这点决定了它是不是真「实时」：
+ * 不做实时镜像。原因是实测确定的：
  *
- *   另开 WebView + loadUrl → 只跟 URL，AI 在同一页里滚动/点击时预览纹丝不动，
- *                            而且每次切 URL 都要重新加载，慢一拍
- *   PixelCopy 抓主 WebView 帧 → 与主浏览器画面完全一致，滚动、点击、填表全都同步
+ *   面板收起时 WebView 挂在 1x1、alpha 0.001 的 hiddenHost 上，Chromium 判定
+ *   页面 hidden 后停止合成器出帧。此时 requestAnimationFrame 不回调，PixelCopy
+ *   只能拿到未光栅化的背景色或上一次合成的陈旧帧，等待再久也不恢复。
  *
- * 代价：需要主 WebView 在窗口里（浏览器面板开着）。面板关掉时抓不到帧，
- * 这时退回显示最后一帧 + 提示用户点「打开标签页」。
+ * 所以改成回合结束抓一张图。抓图走 LAYER_TYPE_SOFTWARE 软件重绘，不依赖合成器，
+ * hidden 状态下照样能画出来——这也是 browser 工具 screenshot 动作一直可用的原因。
  */
 @Composable
 internal fun BrowserLivePreview(
@@ -68,26 +59,28 @@ internal fun BrowserLivePreview(
     val activeTab = state.activeTab
     val targetUrl = activeTab?.url.orEmpty()
 
-    // 当前显示的画面：运行中由镜像循环不断更新；回合结束后停住。
-    var frame by remember { mutableStateOf<Bitmap?>(null) }
-    // 抓不到帧（面板没开）时提示用户
-    var noFrame by remember { mutableStateOf(false) }
+    var snapshot by remember { mutableStateOf<Bitmap?>(null) }
+    var capturing by remember { mutableStateOf(false) }
 
-    // 镜像循环：只在 active 时跑，回合结束后自然停止，画面停在最后一帧。
+    // 回合结束抓图。抓图前 WebView 必须还在组合里，所以这里不控制渲染，
+    // 只负责「拿到图就换成静态图」。
     LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        while (isActive) {
-            val bmp = browserManager.captureLiveFrame()
-            if (bmp != null) {
-                frame = bmp
-                noFrame = false
-                delay(FRAME_INTERVAL_MS)
-            } else {
-                noFrame = true
-                // 抓不到就慢一点重试，别空转
-                delay(IDLE_INTERVAL_MS)
-            }
+        if (active) {
+            // 新一轮：清掉旧图，回到实时占位
+            snapshot = null
+            return@LaunchedEffect
         }
+        if (snapshot != null) return@LaunchedEffect
+        capturing = true
+        // 等页面收尾，避免抓到刚跳转的空帧
+        delay(300)
+        snapshot = browserManager.screenshot()?.let { img ->
+            runCatching {
+                val bytes = android.util.Base64.decode(img.base64Data, android.util.Base64.DEFAULT)
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+        }
+        capturing = false
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -120,7 +113,7 @@ internal fun BrowserLivePreview(
                 )
                 Spacer(Modifier.width(6.dp))
             }
-            if (active && noFrame) {
+            if (capturing) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(12.dp),
                     strokeWidth = 1.5.dp
@@ -128,7 +121,7 @@ internal fun BrowserLivePreview(
             }
         }
 
-        // 画面区。底色纯白，保证任何情况下都不会透出壁纸。
+        // 画面区。底色纯白，任何情况下都不透壁纸。
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,7 +130,7 @@ internal fun BrowserLivePreview(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color.White)
         ) {
-            val shot = frame
+            val shot = snapshot
             when {
                 shot != null -> Image(
                     bitmap = shot.asImageBitmap(),
@@ -145,23 +138,20 @@ internal fun BrowserLivePreview(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
-                noFrame -> Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "浏览器面板未打开，看不到实时画面",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.Black.copy(alpha = 0.55f)
-                    )
-                    Text(
-                        text = "点下方「打开标签页」即可同步",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.Black.copy(alpha = 0.4f)
-                    )
-                }
+                targetUrl.isBlank() -> Text(
+                    text = "AI 还没有打开任何页面",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Black.copy(alpha = 0.4f),
+                    modifier = Modifier.align(Alignment.Center)
+                )
+                capturing -> Text(
+                    text = "正在截图…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Black.copy(alpha = 0.4f),
+                    modifier = Modifier.align(Alignment.Center)
+                )
                 else -> Text(
-                    text = "正在同步画面…",
+                    text = "回合结束后显示画面",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black.copy(alpha = 0.4f),
                     modifier = Modifier.align(Alignment.Center)

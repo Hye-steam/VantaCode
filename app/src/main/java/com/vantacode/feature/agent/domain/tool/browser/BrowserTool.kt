@@ -1,6 +1,7 @@
 package com.vantacode.feature.agent.domain.tool.browser
 
 import android.content.Context
+import android.graphics.Bitmap
 import com.vantacode.R
 import com.vantacode.core.util.FileLogger
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -314,13 +315,16 @@ class BrowserTool @Inject constructor(
 
             "screenshot" -> {
                 FileLogger.i(TAG, "screenshot (tabId=$tabId)")
-                val image = browserManager.screenshot(tabId)
+                val resolvedTabId = tabId ?: browserManager.getActiveTabId()
+                val timestamp = System.currentTimeMillis()
+                val customPath = args["path"]?.jsonPrimitive?.contentOrNull?.trim()
+                val savePath = if (!customPath.isNullOrEmpty()) customPath
+                    else "$DEFAULT_SCREENSHOT_DIR/screenshot_${timestamp}_$resolvedTabId.jpg"
+                // 按扩展名选编码：传 .png 就真写 PNG，否则按 PNG 解析的脚本会崩
+                val format = if (savePath.endsWith(".png", ignoreCase = true))
+                    Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                val image = browserManager.screenshot(tabId, format)
                 if (image != null) {
-                    val resolvedTabId = tabId ?: browserManager.getActiveTabId()
-                    val timestamp = System.currentTimeMillis()
-                    val customPath = args["path"]?.jsonPrimitive?.contentOrNull?.trim()
-                    val savePath = if (!customPath.isNullOrEmpty()) customPath else "$DEFAULT_SCREENSHOT_DIR/screenshot_${timestamp}_$resolvedTabId.jpg"
-
                     try {
                         val bytes = Base64.decode(image.base64Data, Base64.DEFAULT)
                         fileAccess.writeBytes(savePath, bytes, overwrite = true)
@@ -332,6 +336,7 @@ class BrowserTool @Inject constructor(
                     val data = buildData(action, mapOf(
                         "status" to JsonPrimitive("captured"),
                         "filePath" to JsonPrimitive(savePath),
+                        "mimeType" to JsonPrimitive(image.mimeType),
                         "viewport" to (browserManager.parseEvalResult(viewport))
                     ), tabId = tabId)
                     ToolResult.Success(data, images = listOf(image.copy(path = savePath)))
