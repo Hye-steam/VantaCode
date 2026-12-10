@@ -193,8 +193,11 @@ jobs:
           if ! gh api -X PUT "repos/${{ github.repository }}/contents/version-code.txt" \
                -f message="chore: versionCode → $CODE [skip ci]" \
                -f content="$body" -f sha="$sha" -f branch=vantacode-android > /dev/null; then
-            echo "::error::versionCode 回写失败，下一个 tag 会撞号"
-            exit 1
+            # 回写失败不该连坐发版：APK 已经构建并签名完成，只是 versionCode 没推进。
+            # 后面 Publish version manifest / Publish release 都会跑，用户能拿到包。
+            # 下一版 tag 会算出同一个号，需要手动改 version-code.txt 或重新发版。
+            echo "::warning::versionCode 回写失败（下一版可能撞号，需手动递增 version-code.txt）"
+            exit 0
           fi
           echo "已回写 versionCode=$CODE"
 
@@ -255,20 +258,28 @@ jobs:
 
           echo "清单内容:"; cat /tmp/$TARGET
           body=$(base64 -w0 /tmp/$TARGET)
+          # 清单写入失败只影响 App 的自动更新提示，不影响本次发布，因此不中断。
+          ERR=0
           if [ -n "$sha" ]; then
             gh api -X PUT "repos/${{ github.repository }}/contents/$TARGET" \
               -f message="chore: version manifest → $NAME [skip ci]" \
-              -f content="$body" -f sha="$sha" -f branch=vantacode-android > /dev/null
+              -f content="$body" -f sha="$sha" -f branch=vantacode-android > /dev/null || ERR=1
           else
             gh api -X PUT "repos/${{ github.repository }}/contents/$TARGET" \
               -f message="chore: version manifest → $NAME [skip ci]" \
-              -f content="$body" -f branch=vantacode-android > /dev/null
+              -f content="$body" -f branch=vantacode-android > /dev/null || ERR=1
           fi
-          echo "已写入 $TARGET"
+          if [ "$ERR" -eq 1 ]; then
+            echo "::warning::$TARGET 写入失败，App 的更新提示会滞后，但本次 APK 正常发布"
+          else
+            echo "已写入 $TARGET"
+          fi
 
       # 只有 tag 触发或手动勾选才发 Release。
+      # 用 !cancelled() 而不是 success()：APK 只要构建并签名完成就该发布出去，
+      # 不能被 versionCode 回写、version.json 清单这类仓库元数据问题连坐（#53 就是这样丢的）。
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v') || inputs.release
+        if: (!cancelled()) && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v') || inputs.release)
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.apk
