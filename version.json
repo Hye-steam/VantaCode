@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.60",
-  "versionCode": 187,
-  "tag": "v5.9.60",
-  "publishedAt": "2026-12-10T20:34:23Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.60/VantaCode-5.9.60.apk",
-  "assetName": "VantaCode-5.9.60.apk",
-  "assetSize": 40309889,
-  "sha256": "f05d00bc99409444a805b9908a2ffda3082f0da411fb7e7b58c289e840f51249",
-  "notes": "预览改用软件重绘截图，修截图扩展名与编码不符\n\n实测确认实时镜像走不通：面板收起时 WebView 挂在 1x1、alpha 0.001 的\nhiddenHost 上，Chromium 判定页面 hidden 后停止合成器出帧。\nrequestAnimationFrame 不回调，PixelCopy 只能拿到未光栅化的背景色\n或上一次合成的陈旧帧，等待再久也不恢复。四条黑帧 md5 完全相同，\n且存在 scrollY=1500 却显示 scrollY=0 画面的陈旧帧。\n\n所以放弃实时镜像，改回回合结束抓一张静态图。抓图走\nLAYER_TYPE_SOFTWARE 软件重绘，不依赖合成器，hidden 状态下照样能画。\n\n顺带修 screenshot 的扩展名 bug：之前固定输出 JPEG，用户传 .png\n时写出的是 JPEG 数据（FFD8FFE0），按 PNG 解析的脚本会直接崩。\n\n删掉 captureLiveFrame 与 findActivity（实时方案的遗留，已无引用）。\n"
+  "versionName": "5.9.63",
+  "versionCode": 188,
+  "tag": "v5.9.63",
+  "publishedAt": "2026-12-12T11:56:31Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.63/VantaCode-5.9.63.apk",
+  "assetName": "VantaCode-5.9.63.apk",
+  "assetSize": 40336059,
+  "sha256": "ce366525cb494f9b856348a02b351b6adf0558a79e9d40e9664a42e83c603341",
+  "notes": "删掉重复的 settings_memory 字符串\n\n5.9.61/5.9.62 构建失败：Found item String/settings_memory more than one time。\n这个 key 早就在 strings.xml 里（记忆功能相关的旧条目），\n我加记忆设置入口时又补了一条，aapt 直接报重复。\n\n删掉新增的那条，保留原有的。\n"
 }
