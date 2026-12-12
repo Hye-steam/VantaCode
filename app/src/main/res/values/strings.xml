@@ -148,7 +148,6 @@
     <string name="settings_language">语言</string>
     <string name="settings_token_stats_title">Token 统计</string>
     <string name="settings_scheduled_tasks">定时任务</string>
-    <string name="settings_memory">记忆</string>
     <string name="schedule_precision_hint">后台约每 15 分钟检查一次，可能因系统省电策略延后</string>
     <string name="schedule_new">新建</string>
     <string name="schedule_edit">编辑任务</string>
