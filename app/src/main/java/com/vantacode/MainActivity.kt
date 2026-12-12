@@ -215,10 +215,19 @@ class MainActivity : ComponentActivity() {
         // 外部存储；MIUI 还会在重启后回收，所以每次启动都补一次申请（已授予时不会弹窗）。
         requestLegacyStoragePermissions()
 
-        // 挂载离屏 WebView 隐藏宿主，确保后台/离屏状态下 WebView 也能触发 onAttachedToWindow 完成首帧真实光栅化渲染
+        // 挂载离屏 WebView 宿主容器，让后台/离屏状态下 WebView 也能完成光栅化。
+        //
+        // 两个条件缺一不可，否则 Chromium 判定 WebView 不可见、合成器停摆：
+        //   1. 容器必须真实尺寸——1x1 会被当成不可见，表现为 visibilityState = "hidden"、
+        //      requestAnimationFrame 不回调、截图拿到空白。
+        //   2. alpha 必须为 1——任何小于 1 的 alpha 都会被当透明层跳过合成。
+        // 隐藏靠 translationX 移出屏幕，不靠 alpha。
         val hiddenHost = android.widget.FrameLayout(this).apply {
-            layoutParams = android.view.ViewGroup.LayoutParams(1, 1)
-            alpha = 0.001f
+            val density = resources.displayMetrics.density
+            layoutParams = android.view.ViewGroup.LayoutParams(
+                (412 * density).toInt(),
+                (915 * density).toInt()
+            )
             translationX = -10000f
         }
         findViewById<android.view.ViewGroup>(android.R.id.content)?.addView(hiddenHost)
