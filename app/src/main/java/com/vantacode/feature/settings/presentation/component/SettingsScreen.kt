@@ -177,6 +177,7 @@ internal enum class SettingsSection(@param:StringRes val titleRes: Int) {
     RemoteServers(R.string.settings_remote_servers),
     Storage(R.string.settings_storage),
     TokenStats(R.string.settings_token_stats_title),
+    Memory(R.string.settings_memory),
     ScheduledTasks(R.string.settings_scheduled_tasks),
     Backup(R.string.settings_backup),
     About(R.string.settings_about)
@@ -710,6 +711,9 @@ fun SettingsScreen(
             // 定时任务页同理：只在进入该分区时创建，避免每次进设置都建一个用不到的 ViewModel
             val scheduleViewModel: com.vantacode.feature.schedule.presentation.ScheduleViewModel? =
                 if (current == SettingsSection.ScheduledTasks) androidx.hilt.navigation.compose.hiltViewModel() else null
+            // 记忆页同理：按需创建，避免每次进设置都建一个用不到的 ViewModel
+            val memoryViewModel: com.vantacode.feature.settings.presentation.MemoryViewModel? =
+                if (current == SettingsSection.Memory) androidx.hilt.navigation.compose.hiltViewModel() else null
             Scaffold(
         containerColor = settingsPageBackground(),
         topBar = {
@@ -1286,16 +1290,34 @@ fun SettingsScreen(
                     onClearFilters = { viewModel.clearTokenStatsFilters() }
                 )
                 SettingsSection.Storage -> storageViewModel?.let { StorageSectionHost(viewModel = it) }
+                SettingsSection.Memory -> memoryViewModel?.let { memoryVm ->
+                    val memoryState by memoryVm.state.collectAsStateWithLifecycle()
+                    MemorySection(
+                        globalMemories = memoryState.globalMemories,
+                        projectMemories = memoryState.projectMemories,
+                        projectRoot = memoryState.projectRoot,
+                        loading = memoryState.loading,
+                        message = memoryState.message,
+                        onSave = { name, desc, content, scope ->
+                            memoryVm.save(name, desc, content, scope)
+                        },
+                        onDelete = { name, scope -> memoryVm.delete(name, scope) },
+                        onClearMessage = { memoryVm.clearMessage() }
+                    )
+                }
                 SettingsSection.ScheduledTasks -> scheduleViewModel?.let { scheduleVm ->
                     val tasks by scheduleVm.tasks.collectAsStateWithLifecycle()
+                    val greetingOn by scheduleVm.greetingEnabled.collectAsStateWithLifecycle()
                     ScheduledTasksSection(
                         tasks = tasks,
-                        onSave = { id, title, prompt, interval, root ->
-                            scheduleVm.save(id, title, prompt, interval, root)
+                        onSave = { id, title, prompt, interval, root, mode, dailyAt ->
+                            scheduleVm.save(id, title, prompt, interval, root, mode, dailyAt)
                         },
                         onToggle = { task, enabled -> scheduleVm.setEnabled(task, enabled) },
                         onDelete = { scheduleVm.delete(it) },
-                        onRunNow = { scheduleVm.runNow(it) }
+                        onRunNow = { scheduleVm.runNow(it) },
+                        greetingEnabled = greetingOn,
+                        onGreetingChange = { scheduleVm.setGreetingEnabled(it) }
                     )
                 }
                 SettingsSection.ProviderEditor -> {} // 已在上方 early return 处理
@@ -1941,6 +1963,12 @@ internal fun SettingsMenu(
                 icon = FeatherIcons.BarChart2,
                 title = stringResource(SettingsSection.TokenStats.titleRes),
                 onClick = { onOpen(SettingsSection.TokenStats) }
+            )
+            SettingsDivider()
+            SettingsRow(
+                icon = FeatherIcons.Info,
+                title = stringResource(SettingsSection.Memory.titleRes),
+                onClick = { onOpen(SettingsSection.Memory) }
             )
             SettingsDivider()
             SettingsRow(

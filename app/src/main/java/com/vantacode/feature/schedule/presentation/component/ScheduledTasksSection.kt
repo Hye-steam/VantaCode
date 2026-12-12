@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.vantacode.R
+import com.vantacode.feature.schedule.data.entity.ScheduleMode
 import com.vantacode.feature.schedule.data.entity.ScheduledTaskEntity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -45,10 +47,12 @@ import java.util.Locale
 @Composable
 internal fun ScheduledTasksSection(
     tasks: List<ScheduledTaskEntity>,
-    onSave: (Long?, String, String, Int, String?) -> Unit,
+    onSave: (Long?, String, String, Int, String?, ScheduleMode, String?) -> Unit,
     onToggle: (ScheduledTaskEntity, Boolean) -> Unit,
     onDelete: (ScheduledTaskEntity) -> Unit,
-    onRunNow: (ScheduledTaskEntity) -> Unit
+    onRunNow: (ScheduledTaskEntity) -> Unit,
+    greetingEnabled: Boolean = false,
+    onGreetingChange: (Boolean) -> Unit = {}
 ) {
     var editing by remember { mutableStateOf<ScheduledTaskEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -78,6 +82,30 @@ internal fun ScheduledTasksSection(
                 Text(stringResource(R.string.schedule_new))
             }
         }
+
+        // 主动问候开关：独立于定时任务列表，它不按固定时刻触发
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "主动问候",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "不定时主动发一条消息，会避开深夜和你刚聊完的时候",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = greetingEnabled, onCheckedChange = onGreetingChange)
+        }
+
+        Spacer(Modifier.height(4.dp))
 
         if (tasks.isEmpty()) {
             Text(
@@ -111,8 +139,8 @@ internal fun ScheduledTasksSection(
         TaskEditorDialog(
             task = null,
             onDismiss = { creating = false },
-            onConfirm = { title, prompt, interval, root ->
-                onSave(null, title, prompt, interval, root)
+            onConfirm = { title, prompt, interval, root, mode, dailyAt ->
+                onSave(null, title, prompt, interval, root, mode, dailyAt)
                 creating = false
             }
         )
@@ -122,8 +150,8 @@ internal fun ScheduledTasksSection(
         TaskEditorDialog(
             task = task,
             onDismiss = { editing = null },
-            onConfirm = { title, prompt, interval, root ->
-                onSave(task.id, title, prompt, interval, root)
+            onConfirm = { title, prompt, interval, root, mode, dailyAt ->
+                onSave(task.id, title, prompt, interval, root, mode, dailyAt)
                 editing = null
             }
         )
@@ -206,7 +234,7 @@ private fun TaskCard(
 private fun TaskEditorDialog(
     task: ScheduledTaskEntity?,
     onDismiss: () -> Unit,
-    onConfirm: (String, String, Int, String?) -> Unit
+    onConfirm: (String, String, Int, String?, ScheduleMode, String?) -> Unit
 ) {
     var title by remember { mutableStateOf(task?.title.orEmpty()) }
     var prompt by remember { mutableStateOf(task?.prompt.orEmpty()) }
@@ -214,10 +242,16 @@ private fun TaskEditorDialog(
         mutableStateOf(task?.intervalMinutes?.toString() ?: "60")
     }
     var projectRoot by remember { mutableStateOf(task?.projectRoot.orEmpty()) }
+    var mode by remember { mutableStateOf(task?.mode ?: ScheduleMode.INTERVAL) }
+    var dailyAt by remember { mutableStateOf(task?.dailyAt ?: "09:00") }
 
     val intervalValue = interval.toIntOrNull() ?: 0
+    val dailyValid = Regex("^([01]?\\d|2[0-3]):[0-5]\\d$").matches(dailyAt)
     val valid = title.isNotBlank() && prompt.isNotBlank() &&
-        intervalValue >= ScheduledTaskEntity.MIN_INTERVAL_MINUTES
+        when (mode) {
+            ScheduleMode.INTERVAL -> intervalValue >= ScheduledTaskEntity.MIN_INTERVAL_MINUTES
+            ScheduleMode.DAILY -> dailyValid
+        }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -245,17 +279,42 @@ private fun TaskEditorDialog(
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = interval,
-                    onValueChange = { input -> interval = input.filter { it.isDigit() }.take(5) },
-                    label = { Text(stringResource(R.string.schedule_field_interval)) },
-                    singleLine = true,
-                    isError = intervalValue in 1 until ScheduledTaskEntity.MIN_INTERVAL_MINUTES,
-                    supportingText = {
-                        Text(stringResource(R.string.schedule_interval_min_hint))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // 触发方式：间隔重复 / 每天定点
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = mode == ScheduleMode.INTERVAL,
+                        onClick = { mode = ScheduleMode.INTERVAL },
+                        label = { Text("间隔") }
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(
+                        selected = mode == ScheduleMode.DAILY,
+                        onClick = { mode = ScheduleMode.DAILY },
+                        label = { Text("每天定点") }
+                    )
+                }
+                when (mode) {
+                    ScheduleMode.INTERVAL -> OutlinedTextField(
+                        value = interval,
+                        onValueChange = { input -> interval = input.filter { it.isDigit() }.take(5) },
+                        label = { Text(stringResource(R.string.schedule_field_interval)) },
+                        singleLine = true,
+                        isError = intervalValue in 1 until ScheduledTaskEntity.MIN_INTERVAL_MINUTES,
+                        supportingText = {
+                            Text(stringResource(R.string.schedule_interval_min_hint))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    ScheduleMode.DAILY -> OutlinedTextField(
+                        value = dailyAt,
+                        onValueChange = { dailyAt = it.take(5) },
+                        label = { Text("每天执行时刻") },
+                        singleLine = true,
+                        isError = !dailyValid,
+                        supportingText = { Text("24 小时制，如 09:00") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 OutlinedTextField(
                     value = projectRoot,
                     onValueChange = { projectRoot = it },
@@ -276,7 +335,9 @@ private fun TaskEditorDialog(
                         title,
                         prompt,
                         intervalValue.coerceAtLeast(ScheduledTaskEntity.MIN_INTERVAL_MINUTES),
-                        projectRoot.takeIf { it.isNotBlank() }
+                        projectRoot.takeIf { it.isNotBlank() },
+                        mode,
+                        dailyAt.takeIf { mode == ScheduleMode.DAILY }
                     )
                 }
             ) { Text(stringResource(R.string.common_save)) }

@@ -21,8 +21,12 @@ data class ScheduledTaskEntity(
     val prompt: String,
     /** 执行时使用的项目根目录；为空则用默认工作区。 */
     val projectRoot: String? = null,
-    /** 间隔分钟数，最小 [MIN_INTERVAL_MINUTES]。 */
+    /** 间隔分钟数，最小 [MIN_INTERVAL_MINUTES]。仅 [ScheduleMode.INTERVAL] 生效。 */
     val intervalMinutes: Int = 60,
+    /** 触发方式。 */
+    val mode: ScheduleMode = ScheduleMode.INTERVAL,
+    /** 每天执行的时刻，格式 HH:mm。仅 [ScheduleMode.DAILY] 生效。 */
+    val dailyAt: String? = null,
     val enabled: Boolean = true,
     /** 下次应执行的时刻（epoch 毫秒）。Worker 只挑 <= now 的任务。 */
     val nextRunAt: Long = 0,
@@ -39,4 +43,18 @@ data class ScheduledTaskEntity(
         /** WorkManager 的最小周期，低于此值系统仍按 15 分钟调度。 */
         const val MIN_INTERVAL_MINUTES = 15
     }
+}
+
+/**
+ * 任务的触发方式。
+ *
+ * 只有两种：按间隔重复，或每天某个时刻。不做完整 cron——
+ * WorkManager 本身 15 分钟粒度，做得再细也是假的。
+ */
+enum class ScheduleMode {
+    /** 每隔 [ScheduledTaskEntity.intervalMinutes] 分钟执行一次。 */
+    INTERVAL,
+
+    /** 每天 [ScheduledTaskEntity.dailyAt] 指定的时刻执行一次。 */
+    DAILY
 }
