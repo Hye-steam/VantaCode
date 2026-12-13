@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.63",
-  "versionCode": 188,
-  "tag": "v5.9.63",
-  "publishedAt": "2026-12-12T11:56:31Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.63/VantaCode-5.9.63.apk",
-  "assetName": "VantaCode-5.9.63.apk",
-  "assetSize": 40336059,
-  "sha256": "ce366525cb494f9b856348a02b351b6adf0558a79e9d40e9664a42e83c603341",
-  "notes": "删掉重复的 settings_memory 字符串\n\n5.9.61/5.9.62 构建失败：Found item String/settings_memory more than one time。\n这个 key 早就在 strings.xml 里（记忆功能相关的旧条目），\n我加记忆设置入口时又补了一条，aapt 直接报重复。\n\n删掉新增的那条，保留原有的。\n"
+  "versionName": "5.9.66",
+  "versionCode": 189,
+  "tag": "v5.9.66",
+  "publishedAt": "2026-12-13T16:03:19Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.66/VantaCode-5.9.66.apk",
+  "assetName": "VantaCode-5.9.66.apk",
+  "assetSize": 40341435,
+  "sha256": "d546e83fe6e0dce0de44035193d341b48a6fef7fb222b75d62cd81c8cce02361",
+  "notes": "补 FeatherIcons.Box 的显式导入\n\ncompose.icons 的每个图标都要单独 import compose.icons.feathericons.Xxx，\n只导入 FeatherIcons 本身是不够的，引用未导入的图标名会 Unresolved reference。\n\nBox 在 SettingsScreen 里已实际使用且编译通过，确认存在。\n"
 }
