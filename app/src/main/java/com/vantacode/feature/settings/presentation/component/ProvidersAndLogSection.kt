@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import com.vantacode.core.theme.Spacing
 import com.vantacode.core.theme.semanticColors
 import com.vantacode.core.ui.BatchDeleteConfirmDialog
+import com.vantacode.feature.plugin.domain.PluginUiEntry
+import com.vantacode.feature.plugin.presentation.PluginSlotRows
+import com.vantacode.feature.plugin.presentation.PluginsViewModel
 import com.vantacode.core.ui.ListSelectionState
 import com.vantacode.core.ui.SelectionActionBar
 import com.vantacode.core.ui.SelectionActionButton
@@ -73,7 +76,10 @@ internal fun ProvidersSection(
     onDelete: (AIProviderConfig) -> Unit,
     onReorder: (fromIndex: Int, toIndex: Int) -> Unit,
     onBatchDelete: (Set<String>) -> Unit,
-    onBatchSetEnabled: (Set<String>, Boolean) -> Unit
+    onBatchSetEnabled: (Set<String>, Boolean) -> Unit,
+    /** 插件在 `settings.ai` 槽位声明的入口；空列表时什么也不渲染。 */
+    pluginEntries: List<PluginUiEntry> = emptyList(),
+    pluginsViewModel: PluginsViewModel? = null
 ) {
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     val allKeys = remember(providers) { providers.map { it.id } }
@@ -86,6 +92,14 @@ internal fun ProvidersSection(
 
     if (providers.isEmpty()) {
         EmptyHint(stringResource(R.string.providers_empty))
+        // 空列表也要给插件入口留位置：插件可能就是这里唯一的供应商
+        if (pluginEntries.isNotEmpty() && pluginsViewModel != null) {
+            PluginSlotRows(
+                entries = pluginEntries,
+                pluginsViewModel = pluginsViewModel,
+                iconFor = { name -> FeatherIcons.Server }
+            )
+        }
         return
     }
     val lazyListState = rememberLazyListState()
@@ -187,6 +201,17 @@ internal fun ProvidersSection(
                             }
                         )
                     }
+                }
+            }
+
+            // 插件声明的入口排在供应商列表末尾，与用户自建条目区分开
+            if (pluginEntries.isNotEmpty() && pluginsViewModel != null) {
+                item(key = "__plugin_slot_entries__") {
+                    PluginSlotRows(
+                        entries = pluginEntries,
+                        pluginsViewModel = pluginsViewModel,
+                        iconFor = { FeatherIcons.Server }
+                    )
                 }
             }
         }

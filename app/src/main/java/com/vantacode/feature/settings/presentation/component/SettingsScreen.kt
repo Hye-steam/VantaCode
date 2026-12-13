@@ -714,6 +714,27 @@ fun SettingsScreen(
             // 记忆页同理：按需创建，避免每次进设置都建一个用不到的 ViewModel
             val memoryViewModel: com.vantacode.feature.settings.presentation.MemoryViewModel? =
                 if (current == SettingsSection.Memory) androidx.hilt.navigation.compose.hiltViewModel() else null
+            // 只在一级菜单（需渲染槽位入口的分区）建插件 VM，进编辑页时不必再持有
+            val pluginsViewModel: com.vantacode.feature.plugin.presentation.PluginsViewModel? =
+                if (current == SettingsSection.Providers) androidx.hilt.navigation.compose.hiltViewModel() else null
+            // 插件在 settings.ai 槽位声明的入口。
+            // 注意不能写成 pluginsViewModel?.plugins?.collectAsStateWithLifecycle()：
+            // 条件式调用 Composable 会违反 Compose 规则，分支不同也会错位 remember 槽。
+            val installedPlugins: List<com.vantacode.feature.plugin.domain.InstalledPlugin> =
+                if (pluginsViewModel != null) {
+                    pluginsViewModel.plugins.collectAsStateWithLifecycle().value
+                } else {
+                    emptyList()
+                }
+            val settingsAiEntries = remember(installedPlugins) {
+                installedPlugins
+                    .filter { it.isActive }
+                    .flatMap { plugin ->
+                        plugin.content.uiEntries.filter {
+                            it.slot == com.vantacode.feature.plugin.domain.PluginUiSlots.SETTINGS_AI
+                        }
+                    }
+            }
             Scaffold(
         containerColor = settingsPageBackground(),
         topBar = {
@@ -1013,7 +1034,9 @@ fun SettingsScreen(
                         viewModel.reorderProviders(fromIndex, toIndex)
                     },
                     onBatchDelete = { ids -> viewModel.deleteProviders(ids) },
-                    onBatchSetEnabled = { ids, enabled -> viewModel.setProvidersEnabled(ids, enabled) }
+                    onBatchSetEnabled = { ids, enabled -> viewModel.setProvidersEnabled(ids, enabled) },
+                    pluginEntries = settingsAiEntries,
+                    pluginsViewModel = pluginsViewModel
                 )
                 SettingsSection.DefaultModels -> DefaultModelsSection(
                     providers = providers,

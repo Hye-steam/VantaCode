@@ -230,6 +230,19 @@ class PluginManager internal constructor(
         return _plugins.value.flatMap { it.content.workspaceTools }
     }
 
+    /**
+     * 当前生效的槽位入口（`contributes.uiEntries`），按 [slot] 过滤。
+     *
+     * 宿主只按槽位查询并按自己的布局渲染，插件不能自定插入位置，
+     * 因此这里是唯一入口：哪个界面要挂插件入口就到这里要。
+     */
+    fun activeUiEntries(slot: String): List<PluginUiEntry> {
+        ensureLoaded()
+        return _plugins.value
+            .filter { it.isActive }
+            .flatMap { plugin -> plugin.content.uiEntries.filter { it.slot == slot } }
+    }
+
     /** 插件专属数据目录，对应桥里的 `data://` 根。 */
     fun dataDirFor(pluginId: String): File = File(dataRoot, pluginId)
 
