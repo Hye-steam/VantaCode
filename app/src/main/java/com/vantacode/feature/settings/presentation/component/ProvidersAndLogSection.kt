@@ -97,7 +97,7 @@ internal fun ProvidersSection(
             PluginSlotRows(
                 entries = pluginEntries,
                 pluginsViewModel = pluginsViewModel,
-                iconFor = { name -> FeatherIcons.Server }
+                iconFor = { FeatherIcons.Box }
             )
         }
         return
@@ -210,7 +210,7 @@ internal fun ProvidersSection(
                     PluginSlotRows(
                         entries = pluginEntries,
                         pluginsViewModel = pluginsViewModel,
-                        iconFor = { FeatherIcons.Server }
+                        iconFor = { FeatherIcons.Box }
                     )
                 }
             }
