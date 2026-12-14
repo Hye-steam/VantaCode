@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.66",
-  "versionCode": 189,
-  "tag": "v5.9.66",
-  "publishedAt": "2026-12-13T16:03:19Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.66/VantaCode-5.9.66.apk",
-  "assetName": "VantaCode-5.9.66.apk",
-  "assetSize": 40341435,
-  "sha256": "d546e83fe6e0dce0de44035193d341b48a6fef7fb222b75d62cd81c8cce02361",
-  "notes": "补 FeatherIcons.Box 的显式导入\n\ncompose.icons 的每个图标都要单独 import compose.icons.feathericons.Xxx，\n只导入 FeatherIcons 本身是不够的，引用未导入的图标名会 Unresolved reference。\n\nBox 在 SettingsScreen 里已实际使用且编译通过，确认存在。\n"
+  "versionName": "5.9.71",
+  "versionCode": 190,
+  "tag": "v5.9.71",
+  "publishedAt": "2026-12-14T09:00:19Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.71/VantaCode-5.9.71.apk",
+  "assetName": "VantaCode-5.9.71.apk",
+  "assetSize": 40343095,
+  "sha256": "6d30476350fb1e783a17d7ce76d05f065f686c0873d207c1b57e2cd03581e3c9",
+  "notes": "补 useResponseWebSocket 字段与缺失 import\n\n- AIProviderConfig 增加 useResponseWebSocket（插件本地网关用 WS 承载 Responses API 时需要）\n- PluginProviderRegistrar 补 PluginProviderFormats 的 import\n- PluginWorkspaceHostService 用 workspaceId 而非 id 构造 Workspace（id 是计算属性）\n"
 }
