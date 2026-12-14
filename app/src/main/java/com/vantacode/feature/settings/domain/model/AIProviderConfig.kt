@@ -26,6 +26,12 @@ data class AIProviderConfig(
     val isEnabled: Boolean = true,
     val useFullUrl: Boolean = false,
     val useResponseApi: Boolean = false,
+    /**
+     * 走 WebSocket 传输的 Responses API（`ws://` 升级）。
+     *
+     * 仅当上游确实用 WS 承载时才开；目前主要给插件声明的本地网关用。
+     */
+    val useResponseWebSocket: Boolean = false,
     /** Anthropic 显式缓存断点（cache_control）。仅 ANTHROPIC 类型生效，默认开启。 */
     val anthropicCacheBreakpoints: Boolean = true,
     /** Chat Completion 路径发送 prompt_cache_key（shard 路由）。仅 OPENAI 类型生效，默认关闭。 */

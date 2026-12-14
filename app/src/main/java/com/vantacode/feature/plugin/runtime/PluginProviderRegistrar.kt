@@ -1,6 +1,7 @@
 package com.vantacode.feature.plugin.runtime
 
 import com.vantacode.feature.plugin.domain.PluginManager
+import com.vantacode.feature.plugin.domain.PluginProviderFormats
 import com.vantacode.feature.settings.domain.model.AIProviderConfig
 import com.vantacode.feature.settings.domain.model.ProviderType
 import com.vantacode.feature.settings.domain.repository.AIProviderRepository

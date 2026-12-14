@@ -127,7 +127,7 @@ class PluginWorkspaceHostService @Inject constructor(
                 path = path,
                 type = type,
                 available = available,
-                id = id,
+                workspaceId = id,
                 backendId = backend.key,
                 group = group,
                 canCreateChild = canCreateChild,
