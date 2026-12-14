@@ -198,6 +198,8 @@ data class PluginContent(
     val hooks: List<PluginHook> = emptyList(),
     val mcp: List<PluginMcpServer> = emptyList(),
     val providers: List<PluginProviderDefinition> = emptyList(),
+    /** 插件声明的执行后端；`host.workspaces.*` 按这里校验归属。 */
+    val executionBackends: List<PluginExecutionBackendDefinition> = emptyList(),
     val shizuku: PluginShizukuDefinition? = null,
     val overlay: PluginOverlayDefinition? = null,
     val backup: PluginBackupDefinition? = null,

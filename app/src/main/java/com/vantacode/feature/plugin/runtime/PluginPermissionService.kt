@@ -32,8 +32,7 @@ class PluginPermissionService @Inject constructor(
     private val pluginManager: PluginManager,
     private val workspaceRepository: WorkspaceRepository,
     private val sessions: ChatSessionDao,
-    private val permissions: ToolPermissionManager,
-    private val externalSessionStore: ExternalSessionStore
+    private val permissions: ToolPermissionManager
 ) {
     private data class Entry(val id: String, val cancelled: CompletableDeferred<Unit>)
     private val pending = ConcurrentHashMap<Pair<String, String>, Entry>()
