@@ -154,6 +154,27 @@ class PluginRuntimeManager @Inject constructor(
     }
 
     /**
+     * 工作流类调用：method 为 `workflow.invoke`，与工具调用分开，
+     * 插件可以据此区分两者的限流与超时策略。
+     */
+    suspend fun invokeWorkflow(
+        pluginId: String,
+        version: String,
+        runtime: PluginRuntime,
+        handler: String,
+        args: JsonObject,
+        timeoutMs: Long = TOOL_TIMEOUT_MS
+    ): JsonElement = invoke(
+        pluginId = pluginId,
+        version = version,
+        runtime = runtime,
+        handler = handler,
+        args = args,
+        method = "workflow.invoke",
+        timeoutMs = timeoutMs
+    )
+
+    /**
      * 工作流流式调用。
      *
      * 真正的流式要靠二进制 IPC 通道（PluginBinaryChannel），它用独立 LocalSocket，

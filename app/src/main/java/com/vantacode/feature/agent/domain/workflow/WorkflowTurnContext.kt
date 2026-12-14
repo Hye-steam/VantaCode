@@ -10,11 +10,14 @@ import kotlinx.serialization.json.JsonElement
  * 宿主拿它去校验归属、落盘状态时不能混用。
  */
 sealed interface SessionRef {
+    /** 会话的稳定不透明 id；两种来源都能用同一套逻辑拼 key。 */
+    val opaqueId: String
+
     /** 宿主的 Room 会话。 */
-    data class Room(val opaqueId: String) : SessionRef
+    data class Room(override val opaqueId: String) : SessionRef
 
     /** 插件外部会话，[opaqueId] 是复合 id。 */
-    data class External(val opaqueId: String) : SessionRef
+    data class External(override val opaqueId: String) : SessionRef
 }
 
 /**

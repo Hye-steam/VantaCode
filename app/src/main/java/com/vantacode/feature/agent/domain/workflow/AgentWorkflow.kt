@@ -113,11 +113,26 @@ interface AgentWorkflow {
     suspend fun compactSession(sessionId: String, onEvent: suspend (AgentEvent) -> Unit = {}): Boolean
 
     /**
+     * 带上下文的压缩入口。
+     *
+     * 插件工作流需要拿到 [AgentContext] 才能读本轮的工作流状态与外部会话引用，
+     * 光凭 sessionId 拿不到。内置实现没这需求，默认回退到按 id 压缩。
+     */
+    suspend fun compactSession(
+        context: AgentContext,
+        onEvent: suspend (AgentEvent) -> Unit
+    ): Boolean = compactSession(context.sessionId.orEmpty(), onEvent)
+
+    /**
      * 为新建会话生成标题（供首条用户消息后异步调用）。
      * 默认跟随当前聊天模型；若配置了标题总结专用模型且可用则用之。
      * 生成失败或取不到标题时返回 null（调用方保留临时标题）。
      */
     suspend fun generateTitle(sessionId: String, request: String): String?
+
+    /** 带上下文的标题生成入口；插件工作流靠它读工作流状态，默认回退到按 id 生成。 */
+    suspend fun generateTitle(context: AgentContext, request: String): String? =
+        generateTitle(context.sessionId.orEmpty(), request)
 
     /**
      * 根据 Git 差异文本生成符合 Conventional Commits 规范的提交信息。
