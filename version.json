@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.80",
-  "versionCode": 192,
-  "tag": "v5.9.80",
-  "publishedAt": "2026-12-14T15:41:26Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.80/VantaCode-5.9.80.apk",
-  "assetName": "VantaCode-5.9.80.apk",
-  "assetSize": 40357867,
-  "sha256": "57a03963e5425fb935e8fd2f1ca90ecded3f8b20afcf98e27a4a01d7ec3aa618",
-  "notes": "补 DEFAULT_BINARY_TIMEOUT_MS 常量\n\n二进制流式默认超时 30 分钟——工作流一整轮可能跑很久，比普通请求宽松。\n"
+  "versionName": "5.9.82",
+  "versionCode": 193,
+  "tag": "v5.9.82",
+  "publishedAt": "2026-12-14T17:31:52Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.82/VantaCode-5.9.82.apk",
+  "assetName": "VantaCode-5.9.82.apk",
+  "assetSize": 40358171,
+  "sha256": "b965feb7f4326db419a11a5bc6797f1573225f4d6927c34a5476d24bd6483c9a",
+  "notes": "补 ChatDrawer 缺少的两个 import\n\nsp 与 FeatherIcons.Box 未导入，编译报 Unresolved reference。\n"
 }
