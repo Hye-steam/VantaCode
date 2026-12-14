@@ -454,6 +454,9 @@ class PluginProcessTransport(
         const val TAG = "PluginProcess"
         const val EXIT_WAIT_MS = 2_000L
 
+        /** 二进制流式默认超时。流式调用往往跑很久（工作流一整轮），比普通请求宽松得多。 */
+        const val DEFAULT_BINARY_TIMEOUT_MS = 30 * 60_000L
+
         /** stdout 单行字节上限；正常 JSON-RPC 结果远小于该值。 */
         const val MAX_STDOUT_LINE_BYTES = 4 * 1024 * 1024
 
