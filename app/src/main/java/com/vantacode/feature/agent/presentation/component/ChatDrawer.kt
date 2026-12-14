@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,6 +94,7 @@ import com.vantacode.core.ui.SegmentedTabs
 import com.vantacode.core.ui.rememberImeBottomInset
 import com.vantacode.feature.settings.presentation.component.ModelSearchField
 import com.vantacode.feature.settings.presentation.component.SettingsDivider
+import com.vantacode.feature.plugin.domain.PluginUiEntry
 import com.vantacode.feature.settings.presentation.component.SettingsGroup
 import com.vantacode.feature.settings.presentation.component.SettingsGroupHeader
 import com.vantacode.feature.settings.presentation.component.SettingsRow
@@ -179,6 +181,10 @@ fun ChatDrawerContent(
     onClearClipboard: () -> Unit,
     onNavigateToBrowser: (() -> Unit)? = null,
     onNavigateToSettings: () -> Unit,
+    /** 插件在 `drawer.footer` 槽位声明的入口；空列表时不渲染插件分组。 */
+    pluginEntries: List<PluginUiEntry> = emptyList(),
+    pluginLanguageTag: String = "zh-CN",
+    onPluginEntry: (PluginUiEntry) -> Unit = {},
     searchQuery: String,
     searchState: ChatSearchState,
     onSearchQueryChange: (String) -> Unit,
@@ -370,6 +376,58 @@ fun ChatDrawerContent(
                     onPasteEntry = onPasteEntry,
                     onClearClipboard = onClearClipboard
                 )
+            }
+        }
+
+        // 插件分组：默认折叠。入口数量不可控，全展开会把会话列表挤下去；
+        // 展开时也限高并内部滚动。
+        if (pluginEntries.isNotEmpty()) {
+            var pluginsExpanded by rememberSaveable { mutableStateOf(false) }
+            val count = pluginEntries.size
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { pluginsExpanded = !pluginsExpanded }
+                    .padding(start = Spacing.md, end = Spacing.md, top = Spacing.lg, bottom = Spacing.sm),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_plugins),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (pluginsExpanded) FeatherIcons.ChevronDown else FeatherIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            if (pluginsExpanded) {
+                SettingsGroup {
+                    Column(
+                        modifier = Modifier
+                            .heightIn(max = 280.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        pluginEntries.forEachIndexed { index, entry ->
+                            if (index > 0) SettingsDivider()
+                            SettingsRow(
+                                icon = FeatherIcons.Box,
+                                title = entry.title.resolve(pluginLanguageTag),
+                                onClick = { onPluginEntry(entry) }
+                            )
+                        }
+                    }
+                }
             }
         }
 

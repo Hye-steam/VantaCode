@@ -496,6 +496,8 @@ fun AppNavigation(
 
     // ── 导出会话：SAF 保存文件 ──
     var pendingExportSessionId by remember { mutableStateOf<String?>(null) }
+    // 侧栏插件入口点开后要展示的插件页；null 表示不展示。
+    var drawerPluginEntryOverride by remember { mutableStateOf<com.vantacode.feature.plugin.domain.PluginUiEntry?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val sessionExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -659,7 +661,25 @@ fun AppNavigation(
 
     // 侧栏内容：modal 抽屉与大屏常驻栏共用同一份，不在两处重复几十行参数。
     val drawerBody: @Composable () -> Unit = {
+        // 插件在 drawer.footer 槽位声明的入口。没入口时分组不渲染。
+        val drawerPluginsVm: com.vantacode.feature.plugin.presentation.PluginsViewModel = hiltViewModel()
+        val drawerInstalledPlugins = drawerPluginsVm.plugins
+            .collectAsStateWithLifecycle().value
+        val drawerPluginEntries = remember(drawerInstalledPlugins) {
+            drawerInstalledPlugins
+                .filter { it.isActive }
+                .flatMap { plugin ->
+                    plugin.content.uiEntries.filter {
+                        it.slot == com.vantacode.feature.plugin.domain.PluginUiSlots.DRAWER_FOOTER
+                    }
+                }
+        }
         ChatDrawerContent(
+            pluginEntries = drawerPluginEntries,
+            onPluginEntry = { entry ->
+                drawerPluginEntryOverride = entry
+                if (!permanentDrawer) scope.launch { drawerState.close() }
+            },
             sessions = sessions,
             teams = teams,
             onOpenTeamChat = { name ->
@@ -1066,6 +1086,18 @@ fun AppNavigation(
             }
         ) {
             navBody()
+        }
+    }
+
+    // 侧栏插件入口点开后的全屏插件页；盖在所有页面之上。
+    drawerPluginEntryOverride?.let { entry ->
+        entry.page?.let { page ->
+            com.vantacode.feature.plugin.presentation.PluginPageHost(
+                page = page,
+                languageTag = "zh-CN",
+                pluginsViewModel = hiltViewModel(),
+                onClose = { drawerPluginEntryOverride = null }
+            )
         }
     }
 
