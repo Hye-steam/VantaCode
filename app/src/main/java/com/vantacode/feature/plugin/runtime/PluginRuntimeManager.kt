@@ -153,6 +153,29 @@ class PluginRuntimeManager @Inject constructor(
         }
     }
 
+    /**
+     * 工作流流式调用。
+     *
+     * 真正的流式要靠二进制 IPC 通道（PluginBinaryChannel），它用独立 LocalSocket，
+     * 有分块与窗口流控；但现在进程还跑在 JSON-RPC 管道上，单次请求只能拿到完整结果。
+     *
+     * 这里直接抛 [PLUGIN_IPC_UNAVAILABLE]，让调用方走事件总线回退——
+     * 回退路径能正常完成一轮，只是事件是一次性吐出而非逐块，不影响正确性。
+     * 等二进制通道接入进程启动流程后，这个方法替换为 channel.openStream(...) 即可。
+     */
+    fun openWorkflowStream(
+        pluginId: String,
+        version: String,
+        runtime: PluginRuntime,
+        handler: String,
+        args: JsonObject
+    ): kotlinx.coroutines.flow.Flow<BinaryStreamChunk> = kotlinx.coroutines.flow.flow {
+        throw PluginProcessException(
+            "PLUGIN_IPC_UNAVAILABLE",
+            "[$pluginId] 二进制 IPC 通道未启用，工作流改走事件总线"
+        )
+    }
+
     /** 插件版本替换后关闭旧版本进程，避免 resident 旧进程永远不回收。 */
     fun closeOtherVersions(pluginId: String, currentVersion: String) {
         val keepKey = "$pluginId@$currentVersion"
