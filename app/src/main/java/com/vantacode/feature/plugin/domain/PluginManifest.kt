@@ -178,6 +178,30 @@ object PluginHookEvents {
     /** 一次还原成功后；payload 带备份包中该插件区段的暂存目录，插件从其中恢复数据。 */
     const val BACKUP_IMPORT_FINISHED = "backup.import.finished"
 
+    /** App 前后台切换；桌宠/通知类插件靠它决定要不要弹提示。 */
+    const val APP_FOREGROUND_CHANGED = "app.foreground.changed"
+
+    /** 当前工作区切换（打开另一个项目）。 */
+    const val WORKSPACE_CHANGED = "workspace.changed"
+
+    /** 新会话建立。 */
+    const val CHAT_SESSION_CREATED = "chat.session.created"
+
+    /** 当前会话切换（从 A 会话跳到 B 会话）。 */
+    const val CHAT_SESSION_SELECTED = "chat.session.selected"
+
+    /** 某个会话的消息列表变化（新增、删除、重生成）。 */
+    const val CHAT_MESSAGES_CHANGED = "chat.messages.changed"
+
+    /** 某个会话的模式（PLAN/ASK/AUTO）变化。 */
+    const val CHAT_MODE_CHANGED = "chat.mode.changed"
+
+    /** 某个会话选中的模型变化。 */
+    const val CHAT_MODEL_CHANGED = "chat.model.changed"
+
+    /** 某个会话的审批请求状态变化（弹出/通过/拒绝/超时）。 */
+    const val CHAT_APPROVAL_CHANGED = "chat.approval.changed"
+
     /** 涉及备份文件与使用者数据的事件；声明这些事件必须同时声明 contributes.backup。 */
     val BACKUP = setOf(BACKUP_EXPORT_BEFORE, BACKUP_IMPORT_FINISHED)
 
@@ -206,7 +230,15 @@ object PluginHookEvents {
         PLUGIN_ENABLED,
         PLUGIN_DISABLED,
         BACKUP_EXPORT_BEFORE,
-        BACKUP_IMPORT_FINISHED
+        BACKUP_IMPORT_FINISHED,
+        APP_FOREGROUND_CHANGED,
+        WORKSPACE_CHANGED,
+        CHAT_SESSION_CREATED,
+        CHAT_SESSION_SELECTED,
+        CHAT_MESSAGES_CHANGED,
+        CHAT_MODE_CHANGED,
+        CHAT_MODEL_CHANGED,
+        CHAT_APPROVAL_CHANGED
     )
 }
 

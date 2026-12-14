@@ -171,6 +171,14 @@ class RemoteSshConnection @Inject constructor(
     fun isConnected(): Boolean =
         sshClient?.isConnected == true && sshClient?.isAuthenticated == true
 
+    /**
+     * 为端口转发另建一条独立 transport。
+     *
+     * 不复用 exec/sftp 那两条：转发是长期占用的通道，混在一起会拖慢命令执行，
+     * 而且转发卡住时不能影响主链路的存活判断。调用方负责 close。
+     */
+    fun newSshClientForTunnel(config: RemoteConnectionConfig): SSHClient = newSshClient(config)
+
     /** 开一个 exec session 执行命令。调用方负责关闭返回的 Command。 */
     fun startExecSession(command: String): Session.Command {
         val client = sshClient ?: throw IllegalStateException("SSH 未连接")

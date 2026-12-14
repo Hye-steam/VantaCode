@@ -25,5 +25,19 @@ data class Workspace(
     /** 工作区类型，默认内部工作区，保持旧构造兼容。 */
     val type: WorkspaceType = WorkspaceType.INTERNAL,
     /** 工作区当前是否可用（外部本地目录被移动/删除时为 false），默认可用。 */
-    val available: Boolean = true
-)
+    val available: Boolean = true,
+    /**
+     * 工作区稳定 id。
+     *
+     * 默认为空时回退到 [name]（见 [id]）；插件层用 [WorkspaceRef] 区分
+     * 同一路径在不同执行后端下的归属，那里要的是一个不会因重命名而变的值。
+     */
+    val workspaceId: String = "",
+    /** 所属执行后端 id（如 local / remote-ssh）；由注册方回填。 */
+    val backendId: String = "",
+    /** 后端实例标识；同一后端重连后会变，用于识别陈旧引用。 */
+    val instanceId: String = ""
+) {
+    /** 对外暴露的稳定 id：没显式给就用 name，保证旧数据也能拿到值。 */
+    val id: String get() = workspaceId.ifBlank { name }
+}
