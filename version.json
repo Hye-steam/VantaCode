@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.71",
-  "versionCode": 190,
-  "tag": "v5.9.71",
-  "publishedAt": "2026-12-14T09:00:19Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.71/VantaCode-5.9.71.apk",
-  "assetName": "VantaCode-5.9.71.apk",
-  "assetSize": 40343095,
-  "sha256": "6d30476350fb1e783a17d7ce76d05f065f686c0873d207c1b57e2cd03581e3c9",
-  "notes": "补 useResponseWebSocket 字段与缺失 import\n\n- AIProviderConfig 增加 useResponseWebSocket（插件本地网关用 WS 承载 Responses API 时需要）\n- PluginProviderRegistrar 补 PluginProviderFormats 的 import\n- PluginWorkspaceHostService 用 workspaceId 而非 id 构造 Workspace（id 是计算属性）\n"
+  "versionName": "5.9.78",
+  "versionCode": 191,
+  "tag": "v5.9.78",
+  "publishedAt": "2026-12-14T15:04:01Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.78/VantaCode-5.9.78.apk",
+  "assetName": "VantaCode-5.9.78.apk",
+  "assetSize": 40343159,
+  "sha256": "0fc6c255236c5eeb92321f9fd0a25e696ace9ea0d5344daf32b80079d6c2a38b",
+  "notes": "PluginProcessException 开放继承\n\nPluginIpcUnavailableException 需要继承它（带 PLUGIN_IPC_UNAVAILABLE 码），\n但原类是 final。改成 open。\n"
 }
