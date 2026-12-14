@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.78",
-  "versionCode": 191,
-  "tag": "v5.9.78",
-  "publishedAt": "2026-12-14T15:04:01Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.78/VantaCode-5.9.78.apk",
-  "assetName": "VantaCode-5.9.78.apk",
-  "assetSize": 40343159,
-  "sha256": "0fc6c255236c5eeb92321f9fd0a25e696ace9ea0d5344daf32b80079d6c2a38b",
-  "notes": "PluginProcessException 开放继承\n\nPluginIpcUnavailableException 需要继承它（带 PLUGIN_IPC_UNAVAILABLE 码），\n但原类是 final。改成 open。\n"
+  "versionName": "5.9.80",
+  "versionCode": 192,
+  "tag": "v5.9.80",
+  "publishedAt": "2026-12-14T15:41:26Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.80/VantaCode-5.9.80.apk",
+  "assetName": "VantaCode-5.9.80.apk",
+  "assetSize": 40357867,
+  "sha256": "57a03963e5425fb935e8fd2f1ca90ecded3f8b20afcf98e27a4a01d7ec3aa618",
+  "notes": "补 DEFAULT_BINARY_TIMEOUT_MS 常量\n\n二进制流式默认超时 30 分钟——工作流一整轮可能跑很久，比普通请求宽松。\n"
 }
