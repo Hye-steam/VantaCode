@@ -85,7 +85,12 @@ data class AgentContext(
      * 本会话绑定的自定义子代理定义；非空表示这是一个按定义运行的子代理会话，
      * 系统提示词与工具集都按其配置组装（见 [com.vantacode.feature.agent.domain.prompt.SystemPromptProvider]）。
      */
-    val agentDefinition: AgentDefinition? = null
+    val agentDefinition: AgentDefinition? = null,
+    /**
+     * 本轮的工作流上下文；内置工作流为空，插件工作流靠它拿到运行 id、
+     * 外部会话引用与跨轮状态。
+     */
+    val turn: com.vantacode.feature.agent.domain.workflow.WorkflowTurnContext? = null
 ) {
     /**
      * 工具授权判定用的有效模式：goal 自主循环激活期间按 AUTO 放行（保留灾难性安全防护），
