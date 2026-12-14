@@ -204,7 +204,7 @@ class PluginProviderService @Inject constructor(
         if (apiKey.toByteArray(Charsets.UTF_8).size > MAX_API_KEY_BYTES) {
             throw PluginHostException("TOO_LARGE", "apiKey too large")
         }
-        providerRepository.setProviderApiKey(config.id, apiKey)
+        providerRepository.saveProvider(config.copy(apiKey = apiKey))
         val updated = providerRepository.getProviderById(config.id)
         return buildJsonObject {
             put("providerId", config.id)

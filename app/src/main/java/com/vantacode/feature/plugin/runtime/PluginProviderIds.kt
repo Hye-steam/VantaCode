@@ -32,4 +32,9 @@ object PluginProviderIds {
         if (separator <= 0 || separator == rest.lastIndex) return null
         return rest.substring(0, separator) to rest.substring(separator + 1)
     }
+
+    /** 局部 id 只能含字母、数字、`-`、`_`；插件传上来的值必须先过这一关再拼全局 id。 */
+    private val LOCAL_ID_PATTERN = Regex("^[A-Za-z0-9_-]{1,64}$")
+
+    fun isValidLocalId(raw: String): Boolean = LOCAL_ID_PATTERN.matches(raw)
 }

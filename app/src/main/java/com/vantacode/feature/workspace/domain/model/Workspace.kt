@@ -36,7 +36,13 @@ data class Workspace(
     /** 所属执行后端 id（如 local / remote-ssh）；由注册方回填。 */
     val backendId: String = "",
     /** 后端实例标识；同一后端重连后会变，用于识别陈旧引用。 */
-    val instanceId: String = ""
+    val instanceId: String = "",
+    /** 所属分组名；插件工作区可按分组归类，内置工作区为空。 */
+    val group: String = "",
+    /** 是否允许在这个工作区下创建子工作区。 */
+    val canCreateChild: Boolean = false,
+    /** 是否允许删除；插件声明的工作区可能由插件自己管理生命周期。 */
+    val canDelete: Boolean = true
 ) {
     /** 对外暴露的稳定 id：没显式给就用 name，保证旧数据也能拿到值。 */
     val id: String get() = workspaceId.ifBlank { name }

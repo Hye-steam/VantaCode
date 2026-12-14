@@ -49,6 +49,35 @@ class PluginProviderRegistrar @Inject constructor(
             }
     }
 
+    /**
+     * 按插件指定的参数创建或更新一条供应商记录。
+     *
+     * 与 [sync] 的区别：那个按清单声明批量对齐，这个由插件在运行时主动调用，
+     * 参数（名称、协议、地址、响应方式）都来自调用方，清单里未必声明过。
+     */
+    suspend fun register(pluginId: String, spec: PluginProviderSpec): AIProviderConfig {
+        val id = PluginProviderIds.idOf(pluginId, spec.localId)
+        val existing = providerRepository.getProviderById(id)
+        val type = when (spec.format.lowercase()) {
+            PluginProviderFormats.ANTHROPIC -> ProviderType.ANTHROPIC
+            PluginProviderFormats.GEMINI -> ProviderType.GEMINI
+            else -> ProviderType.OPENAI
+        }
+        val config = AIProviderConfig(
+            id = id,
+            name = spec.name,
+            type = type,
+            apiKey = existing?.apiKey?.takeIf { it.isNotBlank() } ?: PLACEHOLDER_API_KEY,
+            baseUrl = spec.baseUrl,
+            defaultModel = existing?.defaultModel.orEmpty(),
+            models = existing?.models.orEmpty(),
+            useResponseApi = spec.useResponseApi,
+            useResponseWebSocket = spec.useResponseWebSocket
+        )
+        providerRepository.saveProvider(config)
+        return config
+    }
+
     /** 插件停用或卸载：移除它注册的全部提供商记录。 */
     suspend fun removeAll(pluginId: String) {
         val ids = pluginProviderIds(pluginId)
@@ -90,3 +119,18 @@ class PluginProviderRegistrar @Inject constructor(
         const val PLACEHOLDER_API_KEY = "plugin"
     }
 }
+
+/**
+ * 插件运行时主动注册供应商时传入的参数。
+ *
+ * 这些值来自插件的 `host.providers.register` 调用，不一定在清单里声明过，
+ * 因此不能走 [PluginProviderRegistrar.sync] 的清单对齐路径。
+ */
+data class PluginProviderSpec(
+    val localId: String,
+    val name: String,
+    val format: String,
+    val baseUrl: String,
+    val useResponseApi: Boolean = false,
+    val useResponseWebSocket: Boolean = false
+)

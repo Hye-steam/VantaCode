@@ -259,8 +259,10 @@ data class PluginMcpRef(val id: String, val file: String)
 /** 插件提供商当前支持的兼容格式；第一版只开放 OpenAI Chat Completions。 */
 object PluginProviderFormats {
     const val OPENAI = "openai"
+    const val ANTHROPIC = "anthropic"
+    const val GEMINI = "gemini"
 
-    val ALL = setOf(OPENAI)
+    val ALL = setOf(OPENAI, ANTHROPIC, GEMINI)
 }
 
 /**
