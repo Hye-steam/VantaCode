@@ -246,7 +246,7 @@ class PluginAgentWorkflowAdapter(
                     put("workspacePath", context.projectRoot)
                     turn.providerId?.takeIf { it.isNotBlank() }?.let { put("providerId", it) }
                     turn.model?.takeIf { it.isNotBlank() }?.let { put("model", it) }
-                    turn.workflowState?.let { put("workflowState", encodeWorkflowStateElement(it)) }
+                    turn.workflowState?.let { put("workflowState", encodeWorkflowStateElement(it.toString())) }
                 },
                 timeoutMs = CONTROL_TIMEOUT_MS
             )
@@ -614,7 +614,7 @@ class PluginAgentWorkflowAdapter(
         providerId?.takeIf { it.isNotBlank() }?.let { put("providerId", it) }
         model?.takeIf { it.isNotBlank() }?.let { put("model", it) }
         context.reasoningEffort?.takeIf { it.isNotBlank() }?.let { put("reasoningEffort", it) }
-        workflowState?.let { put("workflowState", encodeWorkflowStateElement(it)) }
+        workflowState?.let { put("workflowState", encodeWorkflowStateElement(it.toString())) }
         if (attachments.isNotEmpty()) put("attachments", attachments)
         put("recentMessages", buildRecentMessages(context.history))
     }

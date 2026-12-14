@@ -34,6 +34,15 @@ import kotlinx.serialization.json.put
 class PluginProcessException(val code: String, override val message: String) : Exception(message)
 
 /**
+ * 二进制 IPC 通道未就绪。
+ *
+ * 继承 [PluginProcessException] 是为了让调用方只用一套 catch：
+ * 它带着 `PLUGIN_IPC_UNAVAILABLE` 错误码，工作流适配器看到这个码就走事件总线回退。
+ */
+class PluginIpcUnavailableException(message: String) :
+    PluginProcessException("PLUGIN_IPC_UNAVAILABLE", message)
+
+/**
  * 插件进程的 NDJSON JSON-RPC 通道。
  *
  * 宿主与插件都按行读写 JSON：带 `id` 与 `method` 的是请求，带 `id` 无 `method` 的是响应，

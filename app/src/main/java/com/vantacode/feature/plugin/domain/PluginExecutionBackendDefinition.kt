@@ -1,7 +1,5 @@
 package com.vantacode.feature.plugin.domain
 
-import com.vantacode.feature.agent.domain.container.BackendCapabilities
-
 /**
  * 插件声明的执行后端（`contributes.executionBackends`）。
  *
@@ -15,8 +13,25 @@ data class PluginExecutionBackendDefinition(
     val localId: String,
     val pluginVersion: String,
     val displayName: String,
-    val capabilities: BackendCapabilities
+    val capabilities: PluginBackendCapabilities
 ) {
     /** 全局唯一 id，与 [ExecutionBackendRegistry] 的插件后端命名一致。 */
     val key: String get() = "$pluginId:$localId"
 }
+
+/**
+ * 插件清单里声明的能力矩阵（字符串枚举）。
+ *
+ * 与宿主的 [com.vantacode.feature.agent.domain.container.BackendCapabilities] 分开：
+ * 那个用布尔值与枚举，这个直接对应清单里的字符串，避免解析时就报错。
+ */
+data class PluginBackendCapabilities(
+    val filesystem: Boolean = true,
+    val command: Boolean = true,
+    val terminal: Boolean = true,
+    val fileWatch: Boolean = false,
+    val portForward: Boolean = false,
+    val isRemoteEnvironment: Boolean = false,
+    val workspaceDiscovery: String = PluginBackendDiscoveryModes.SCAN,
+    val projectConfigLocation: String = PluginBackendConfigLocations.WORKSPACE_DIR
+)
