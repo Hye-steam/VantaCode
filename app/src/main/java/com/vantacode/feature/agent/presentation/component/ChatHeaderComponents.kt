@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -29,8 +31,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -48,6 +54,7 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.GitBranch
 import compose.icons.feathericons.Globe
 import compose.icons.feathericons.Menu
+import compose.icons.feathericons.MoreVertical
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.Terminal
 
@@ -68,7 +75,10 @@ internal fun ChatHeader(
     showMenuButton: Boolean = true,
     terminalActive: Boolean = false,
     gitActive: Boolean = false,
-    browserActive: Boolean = false
+    browserActive: Boolean = false,
+    /** 插件在 `chat.header.menu` 槽位声明的入口；为空时不渲染更多按钮。 */
+    pluginEntries: List<com.vantacode.feature.plugin.domain.PluginUiEntry> = emptyList(),
+    pluginsViewModel: com.vantacode.feature.plugin.presentation.PluginsViewModel? = null
 ) {
     Surface(
         color = MaterialTheme.colorScheme.background
@@ -140,6 +150,14 @@ internal fun ChatHeader(
                     active = terminalActive,
                     onClick = onNavigateToTerminal
                 )
+                // 插件入口：只在真有插件声明 chat.header.menu 时才出按钮，
+                // 否则顶栏会多一个点开空菜单的图标。
+                if (pluginEntries.isNotEmpty() && pluginsViewModel != null) {
+                    PluginMenuButton(
+                        entries = pluginEntries,
+                        pluginsViewModel = pluginsViewModel
+                    )
+                }
             }
             // 远程模式：左边 SSH 连接状态，右边 token 累计统计
             if (connectionState != null) {
@@ -307,3 +325,56 @@ internal fun WelcomeState(bottomReserve: Dp, modifier: Modifier = Modifier) {
         }
     }
 }
+/**
+ * 顶栏「更多」菜单：承载插件在 `chat.header.menu` 槽位声明的入口。
+ *
+ * 只在真有入口时才由 [ChatHeader] 渲染出来——空菜单比没有菜单更让人困惑。
+ * 点条目后全屏打开插件页，菜单同时收起，避免弹层被撑变形。
+ */
+@Composable
+private fun PluginMenuButton(
+    entries: List<com.vantacode.feature.plugin.domain.PluginUiEntry>,
+    pluginsViewModel: com.vantacode.feature.plugin.presentation.PluginsViewModel
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val languageTag = LocalConfiguration.current.locales[0].toLanguageTag()
+
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(
+                FeatherIcons.MoreVertical,
+                contentDescription = "更多",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            entries.forEach { entry ->
+                DropdownMenuItem(
+                    text = { Text(entry.title.resolve(languageTag)) },
+                    onClick = {
+                        expanded = false
+                        // 页面型入口交给通用宿主全屏展示；动作型入口由 runtime 处理。
+                        entry.page?.let { page ->
+                            pendingPluginPage = page
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    pendingPluginPage?.let { page ->
+        com.vantacode.feature.plugin.presentation.PluginPageHost(
+            page = page,
+            languageTag = languageTag,
+            pluginsViewModel = pluginsViewModel,
+            onClose = { pendingPluginPage = null }
+        )
+    }
+}
+
+/** 待展示的插件页；提到组件外是为了让菜单收起后仍能继续展示。 */
+private var pendingPluginPage by mutableStateOf<com.vantacode.feature.plugin.domain.PluginPage?>(null)

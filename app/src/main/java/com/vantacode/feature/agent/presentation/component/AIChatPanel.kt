@@ -56,6 +56,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -88,6 +89,7 @@ import com.vantacode.feature.agent.domain.tool.question.UserQuestionAnswer
 import com.vantacode.feature.agent.presentation.AgentUIMessage
 import com.vantacode.feature.agent.presentation.AgentUIState
 import com.vantacode.feature.agent.presentation.AIAgentViewModel
+import com.vantacode.feature.plugin.presentation.PluginsViewModel
 import com.vantacode.feature.agent.presentation.MessageRole
 import com.vantacode.feature.agent.presentation.QueuedRequest
 import com.vantacode.feature.agent.presentation.hasVisibleContent
@@ -1602,6 +1604,19 @@ fun AIChatPanel(
             onStop = { id -> viewModel.stopAgentSession(id) }
         )
     ) {
+        // 插件在 chat.header.menu 槽位声明的入口。
+        // 没有插件声明时不建 VM，顶栏也不会多出「更多」按钮。
+        val chatHeaderPluginsViewModel: PluginsViewModel = hiltViewModel()
+        val installedPlugins = chatHeaderPluginsViewModel.plugins.collectAsStateWithLifecycle().value
+        val chatHeaderPluginEntries = remember(installedPlugins) {
+            installedPlugins
+                .filter { it.isActive }
+                .flatMap { plugin ->
+                    plugin.content.uiEntries.filter {
+                        it.slot == com.vantacode.feature.plugin.domain.PluginUiSlots.CHAT_HEADER_MENU
+                    }
+                }
+        }
         Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -1625,7 +1640,9 @@ fun AIChatPanel(
                 showMenuButton = showMenuButton,
                 terminalActive = terminalActive,
                 gitActive = gitActive,
-                browserActive = browserActive
+                browserActive = browserActive,
+                pluginEntries = chatHeaderPluginEntries,
+                pluginsViewModel = chatHeaderPluginsViewModel
             )
         }
     ) { padding ->

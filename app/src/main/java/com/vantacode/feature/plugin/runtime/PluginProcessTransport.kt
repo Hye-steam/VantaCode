@@ -61,21 +61,44 @@ class PluginProcessTransport(
     private val onNotification: (method: String, params: JsonObject) -> Unit,
     private val onExit: () -> Unit,
     /** 为 false 时常驻进程在单次请求超时后保留，避免一个慢 handler 拖垮后续调用。 */
-    private val closeOnTimeout: Boolean = true
+    private val closeOnTimeout: Boolean = true,
+    /** IPC socket 文件（宿主侧路径）；为空表示不启用二进制通道，只走 NDJSON。 */
+    private val ipcSocketFile: java.io.File? = null,
+    /** 握手令牌；插件必须回送同一个值才算建连成功。 */
+    private val ipcToken: String? = null,
+    /** 二进制通道上的 host 请求回调（插件反向调宿主）。 */
+    private val onBinaryRequest: (suspend (BinaryIncomingRequest) -> BinaryResult)? = null,
+    /** 二进制通道上的插件事件推送。 */
+    private val onBinaryEvent: ((method: String, meta: JsonObject, payload: ByteArray) -> Unit)? = null
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val startMutex = Mutex()
     private val writeMutex = Mutex()
+    private val ipcMutex = Mutex()
     private val idCounter = AtomicLong(0)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
 
     @Volatile private var process: Process? = null
     @Volatile private var writer: BufferedWriter? = null
     @Volatile private var closed = false
+    @Volatile private var binaryChannel: PluginBinaryChannel? = null
+
+    /** 二进制通道是否已建连；未建连时全部调用回退 NDJSON。 */
+    val isBinaryConnected: Boolean get() = binaryChannel?.isConnected == true
 
     /** 发送请求并等待插件返回的 `result`；超时默认结束进程，常驻进程可保留（见 [closeOnTimeout]）。 */
     suspend fun request(method: String, params: JsonObject, timeoutMs: Long): JsonElement {
         ensureStarted()
+        // 二进制通道已建连就走它（带分块与流控）；没建连则无缝回退 NDJSON
+        binaryChannel?.takeIf { it.isConnected }?.let { channel ->
+            try {
+                val result = channel.request(method = method, metaParams = params, timeoutMs = timeoutMs)
+                return decodeBinaryResultToJson(result)
+            } catch (e: PluginIpcUnavailableException) {
+                if (closed) throw e
+                FileLogger.w(TAG, "[$pluginId] 二进制 IPC 未就绪，回退 NDJSON: ${e.message}")
+            }
+        }
         val id = idCounter.incrementAndGet()
         val deferred = CompletableDeferred<JsonElement>()
         pending[id] = deferred
@@ -105,11 +128,32 @@ class PluginProcessTransport(
         }
     }
 
+    /**
+     * 开启一个流式调用，逐块返回插件推过来的数据。
+     *
+     * 必须有二进制通道：NDJSON 是行式协议，一条响应就是完整结果，没办法分块。
+     */
+    fun openBinaryStream(
+        method: String,
+        metaParams: JsonObject = JsonObject(emptyMap()),
+        payload: ByteArray = BinaryFrame.EMPTY_BYTES,
+        timeoutMs: Long = DEFAULT_BINARY_TIMEOUT_MS
+    ): kotlinx.coroutines.flow.Flow<BinaryStreamChunk> = kotlinx.coroutines.flow.flow {
+        ensureStarted()
+        val channel = binaryChannel?.takeIf { it.isConnected }
+            ?: throw PluginIpcUnavailableException("[$pluginId] 二进制 IPC 通道未就绪")
+        channel.openStream(method = method, metaParams = metaParams, payload = payload, timeoutMs = timeoutMs)
+            .collect { emit(it) }
+    }
+
     fun close() {
         if (closed) return
         closed = true
         FileLogger.i(TAG, "[$pluginId] 关闭插件进程")
         scope.cancel()
+        runCatching { binaryChannel?.close() }
+        binaryChannel = null
+        runCatching { ipcSocketFile?.delete() }
         runCatching { writer?.close() }
         runCatching { process?.destroy() }
         writer = null
@@ -137,6 +181,9 @@ class PluginProcessTransport(
         writer = p.outputStream.bufferedWriter()
         scope.launch { readLoop(p) }
         scope.launch { drainStderr(p) }
+        // 进程起来后再连二进制通道：插件要先监听 socket，宿主才能握手成功。
+        // 连不上不影响主路，NDJSON 照常用。
+        if (ipcSocketFile != null) scope.launch { connectBinaryChannel() }
     }
 
     private suspend fun writeLine(obj: JsonObject) = writeMutex.withLock {
@@ -308,6 +355,57 @@ class PluginProcessTransport(
         pending.keys.toList().forEach { id ->
             pending.remove(id)?.completeExceptionally(PluginProcessException("PLUGIN_EXITED", "[$pluginId] $reason"))
         }
+    }
+
+    /**
+     * 连接二进制 IPC 通道。
+     *
+     * 失败不抛：NDJSON 本身可用，拿不到二进制通道只是少了分块与流控，
+     * 工作流会自动回退到事件总线。
+     */
+    private suspend fun connectBinaryChannel() = ipcMutex.withLock {
+        if (closed || binaryChannel?.isConnected == true) return@withLock
+        val sockFile = ipcSocketFile ?: return@withLock
+        val token = ipcToken?.takeIf { it.isNotEmpty() } ?: return@withLock
+        lateinit var channel: PluginBinaryChannel
+        channel = PluginBinaryChannel(
+            pluginId = pluginId,
+            connector = LocalSocketBinaryConnector(sockFile),
+            ipcToken = token,
+            onRequest = { req ->
+                onBinaryRequest?.invoke(req) ?: throw PluginProcessException(
+                    "BINARY_UNSUPPORTED", "[$pluginId] 未绑定二进制 host 请求: ${req.method}"
+                )
+            },
+            onEvent = { eventMethod, meta, payload ->
+                onBinaryEvent?.invoke(eventMethod, meta, payload)
+            },
+            onClosed = { if (binaryChannel === channel) binaryChannel = null }
+        )
+        try {
+            channel.connect()
+            if (closed) {
+                channel.close()
+                return@withLock
+            }
+            binaryChannel = channel
+            FileLogger.i(TAG, "[$pluginId] 二进制 IPC 通道已就绪")
+        } catch (e: CancellationException) {
+            runCatching { channel.close() }
+            throw e
+        } catch (e: Exception) {
+            runCatching { channel.close() }
+            FileLogger.w(TAG, "[$pluginId] 二进制 IPC 建连失败，保持 NDJSON: ${e.message}")
+        }
+    }
+
+    /** 把二进制响应还原成 JSON：有 payload 就当 JSON 解析，没有就用 meta。 */
+    private fun decodeBinaryResultToJson(result: BinaryResult): JsonElement {
+        if (result.payload.isNotEmpty()) {
+            val text = result.payload.toString(Charsets.UTF_8)
+            runCatching { JSON.parseToJsonElement(text) }.getOrNull()?.let { return it }
+        }
+        return result.meta["result"] ?: JsonNull
     }
 
     /**

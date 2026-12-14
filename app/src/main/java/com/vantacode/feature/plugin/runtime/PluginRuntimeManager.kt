@@ -177,12 +177,9 @@ class PluginRuntimeManager @Inject constructor(
     /**
      * 工作流流式调用。
      *
-     * 真正的流式要靠二进制 IPC 通道（PluginBinaryChannel），它用独立 LocalSocket，
-     * 有分块与窗口流控；但现在进程还跑在 JSON-RPC 管道上，单次请求只能拿到完整结果。
-     *
-     * 这里直接抛 [PLUGIN_IPC_UNAVAILABLE]，让调用方走事件总线回退——
-     * 回退路径能正常完成一轮，只是事件是一次性吐出而非逐块，不影响正确性。
-     * 等二进制通道接入进程启动流程后，这个方法替换为 channel.openStream(...) 即可。
+     * 需要二进制 IPC 通道（PluginBinaryChannel）：走独立 LocalSocket，有分块与窗口流控。
+     * 通道没建连时抛 [PluginIpcUnavailableException]（码 PLUGIN_IPC_UNAVAILABLE），
+     * 调用方据此走事件总线回退——回退路径能正常跑完一轮，只是事件一次性吐出。
      */
     fun openWorkflowStream(
         pluginId: String,
@@ -191,10 +188,17 @@ class PluginRuntimeManager @Inject constructor(
         handler: String,
         args: JsonObject
     ): kotlinx.coroutines.flow.Flow<BinaryStreamChunk> = kotlinx.coroutines.flow.flow {
-        throw PluginProcessException(
-            "PLUGIN_IPC_UNAVAILABLE",
-            "[$pluginId] 二进制 IPC 通道未启用，工作流改走事件总线"
-        )
+        requireActive(pluginId)
+        val entry = getOrCreate(pluginId, version, runtime)
+        entry.lastUsed = System.currentTimeMillis()
+        entry.transport.openBinaryStream(
+            method = WORKFLOW_INVOKE_METHOD,
+            metaParams = buildJsonObject {
+                put("handler", handler)
+                put("args", args)
+            },
+            timeoutMs = WORKFLOW_TIMEOUT_MS
+        ).collect { emit(it) }
     }
 
     /** 插件版本替换后关闭旧版本进程，避免 resident 旧进程永远不回收。 */
@@ -247,6 +251,7 @@ class PluginRuntimeManager @Inject constructor(
             return entry
         }
         var createdEntry: Entry? = null
+        val ipc = createIpcConfig(pluginId)
         val transport = PluginProcessTransport(
             pluginId = pluginId,
             engine = engine,
@@ -260,9 +265,17 @@ class PluginRuntimeManager @Inject constructor(
                 "AICODE_PLUGIN_VERSION" to version,
                 "AICODE_DATA_DIR" to dataDir,
                 "AICODE_WORKSPACE" to wsRoot
-            ),
+            ) + buildMap {
+                // 插件侧靠这两个环境变量监听 socket 并回送令牌；不给就不启二进制通道
+                if (ipc != null) {
+                    put("AICODE_IPC_SOCKET", ipc.containerSockPath)
+                    put("AICODE_IPC_TOKEN", ipc.token)
+                }
+            },
             onRequest = { method, params -> hostRequest(pluginId, runtime, method, params) },
             onNotification = { method, params -> handleNotification(pluginId, method, params) },
+            ipcSocketFile = ipc?.hostSockFile,
+            ipcToken = ipc?.token,
             onExit = {
                 createdEntry?.let { entry ->
                     synchronized(processes) { processes.remove(key, entry) }
@@ -678,9 +691,45 @@ class PluginRuntimeManager @Inject constructor(
         }
     }
 
+    /**
+     * 创建一条 IPC socket 配置：宿主侧路径 + 容器内路径 + 握手令牌。
+     *
+     * socket 名用随机十六进制，避免同一插件的并发实例互抢；
+     * 路径超长时返回 null 回退 NDJSON（Unix socket 路径有 108 字节上限，
+     * 容器的挂载前缀很容易把它吃满）。
+     */
+    private fun createIpcConfig(pluginId: String): IpcConfig? {
+        val ipcDir = java.io.File(installer.aicodeDir, IPC_DIR).apply { mkdirs() }
+        val nameBytes = ByteArray(4).also { ipcRandom.nextBytes(it) }
+        val sockName = nameBytes.joinToString("") { "%02x".format(it) } + ".sock"
+        val hostSockFile = java.io.File(ipcDir, sockName)
+        if (hostSockFile.absolutePath.toByteArray(Charsets.UTF_8).size > MAX_UNIX_SOCKET_PATH_BYTES) {
+            FileLogger.w(TAG, "[$pluginId] IPC socket 路径过长，回退 NDJSON: ${hostSockFile.absolutePath}")
+            return null
+        }
+        val tokenBytes = ByteArray(IPC_TOKEN_BYTES).also { ipcRandom.nextBytes(it) }
+        return IpcConfig(
+            hostSockFile = hostSockFile,
+            containerSockPath = installer.containerPathFor(hostSockFile),
+            token = tokenBytes.joinToString("") { "%02x".format(it) }
+        )
+    }
+
+    private data class IpcConfig(
+        val hostSockFile: java.io.File,
+        val containerSockPath: String,
+        val token: String
+    )
+
     private companion object {
         const val TAG = "PluginRuntime"
         const val TOOL_TIMEOUT_MS = 120_000L
+        const val WORKFLOW_INVOKE_METHOD = "workflow.invoke"
+        const val WORKFLOW_TIMEOUT_MS = 30 * 60_000L
+        const val IPC_DIR = "ipc"
+        const val MAX_UNIX_SOCKET_PATH_BYTES = 100
+        const val IPC_TOKEN_BYTES = 16
+        val ipcRandom = java.security.SecureRandom()
         const val IDLE_TIMEOUT_MS = 10 * 60_000L
         const val IDLE_CHECK_MS = 60_000L
         const val MAX_TERMINAL_TITLE_CHARS = 120
