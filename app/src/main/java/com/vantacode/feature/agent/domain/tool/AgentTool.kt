@@ -91,7 +91,11 @@ data class PendingToolPermission(
     /** 发起该授权请求的会话 id。多会话并行时用于在 UI 上区分弹窗归属、点亮侧边栏等待授权指示。 */
     val sessionId: String = "",
     /** 请求来源：Agent 自身还是插件。插件请求走插件自己的审批通道，不弹到主聊天区。 */
-    val origin: String = ORIGIN_AGENT
+    val origin: String = ORIGIN_AGENT,
+    /** 发起请求的插件 id；仅 origin=plugin 时非空。 */
+    val pluginId: String = "",
+    /** 插件显示名，弹窗标题用；避免用户面对一个陌生 id 做授权决定。 */
+    val pluginName: String = ""
 ) {
     companion object {
         const val ORIGIN_AGENT = "agent"
