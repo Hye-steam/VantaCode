@@ -31,7 +31,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** 插件进程调用失败；[code] 是宿主与插件都可判断的稳定错误码。 */
-class PluginProcessException(val code: String, override val message: String) : Exception(message)
+open class PluginProcessException(val code: String, override val message: String) : Exception(message)
 
 /**
  * 二进制 IPC 通道未就绪。
