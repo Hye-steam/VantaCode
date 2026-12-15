@@ -1,5 +1,7 @@
 # VantaGate Desktop
 
+[官网](https://hye-steam.github.io/VantaCode/) · [VantaCode 安卓版](https://github.com/Hye-steam/VantaCode/tree/vantacode-android) · [VantaGate 安卓版](https://github.com/Hye-steam/VantaCode/tree/vantagate-android) · QQ 交流群 1094669183
+
 本地 AI 网关（Windows 桌面版）。把多个 AI 服务商的账号或免费额度接到同一个 OpenAI 兼容接口上，
 让任何支持自定义 base URL 的客户端都能用上这些模型。
 
