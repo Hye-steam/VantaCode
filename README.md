@@ -98,7 +98,7 @@ into `~/.aicode/skills/<name>/`.
 
 ## License
 
-Based on [AiCode](https://github.com/) (GPL-3.0). See LICENSE for details.
+Based on [AiCode](https://github.com/jieapi/AiCode) (GPL-3.0). See LICENSE for details.
 
 ## Credits
 
