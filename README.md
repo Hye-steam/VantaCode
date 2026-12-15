@@ -1,11 +1,17 @@
 # VantaGate
 
+[官网](https://hye-steam.github.io/VantaCode/) · [VantaCode 安卓版](https://github.com/Hye-steam/VantaCode/tree/vantacode-android) · [VantaGate 桌面版](https://github.com/Hye-steam/VantaCode/tree/vantagate-desktop) · QQ 交流群 1094669183
+
 本地 AI 网关。把多个 AI 服务商的账号或免费额度接到同一个 OpenAI 兼容接口上，
 让任何支持自定义 base URL 的客户端都能用上这些模型。
 
 - **不需要服务端**：网关跑在手机本地，`http://127.0.0.1:8790/v1`
 - **凭据不出设备**：账号、Token、密钥只存在本机 `files/aigw/` 下
 - **OpenAI 兼容**：`/v1/models`、`/v1/chat/completions`，流式与非流式都支持
+
+## 下载
+
+最新正式版：[VantaGate v2.19](https://github.com/Hye-steam/VantaCode/releases/tag/vantagate-v2.19)（APK 直接下载）。全部版本见 [Releases](https://github.com/Hye-steam/VantaCode/releases)，官网下载中心：https://hye-steam.github.io/VantaCode/
 
 ## 界面
 
@@ -56,14 +62,6 @@
 - 会话粘性（同一会话优先路由到同一账号）
 - 签到 / 余额查询 / 额度自动刷新
 
-### 桌面宠物
-
-基于 [dsh-pet](https://github.com/) 引擎的 webm 帧动画桌宠：
-
-- 透明悬浮窗，可拖动，位置持久化
-- 点击触发回应动作并显示当前积分
-- 30 个动作（待机 / 点击 / 移动 / 余额 / 工作状态 / 随机小动作）
-
 ### 外观
 
 六套主题，深浅各半：
@@ -111,7 +109,6 @@ core/         网关引擎、供应商实现、HTTP 服务
 app/          Android 应用
   service/      GatewayService（前台服务）
   ui/           界面（Compose）
-  assets/pet/   桌宠资源
 ```
 
 ## 说明
