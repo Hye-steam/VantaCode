@@ -104,3 +104,9 @@ Based on [AiCode](https://github.com/) (GPL-3.0). See LICENSE for details.
 
 - Built on AiCode open-source project
 
+
+## Community
+
+This project is shared and promoted in the [LINUX DO](https://linux.do) community. Thanks to the community members for their support and feedback.
+
+本项目在 [LINUX DO](https://linux.do) 社区分享推广，感谢社区佬友的支持与反馈。
