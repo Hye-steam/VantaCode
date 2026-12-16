@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.82",
-  "versionCode": 193,
-  "tag": "v5.9.82",
-  "publishedAt": "2026-12-14T17:31:52Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.82/VantaCode-5.9.82.apk",
-  "assetName": "VantaCode-5.9.82.apk",
+  "versionName": "anta.gateway-1.0.184",
+  "versionCode": 194,
+  "tag": "vanta.gateway-1.0.184",
+  "publishedAt": "2026-12-16T11:00:01Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/vanta.gateway-1.0.184/VantaCode-anta.gateway-1.0.184.apk",
+  "assetName": "VantaCode-anta.gateway-1.0.184.apk",
   "assetSize": 40358171,
-  "sha256": "b965feb7f4326db419a11a5bc6797f1573225f4d6927c34a5476d24bd6483c9a",
-  "notes": "补 ChatDrawer 缺少的两个 import\n\nsp 与 FeatherIcons.Box 未导入，编译报 Unresolved reference。\n"
+  "sha256": "8683a5a12cbfcf48f9e582a5df15547d13b60cdd024cfdf3c5f396aa52324f9f",
+  "notes": "website: sync data.json (auto)\n"
 }
