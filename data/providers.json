@@ -103,18 +103,6 @@
     ]
   },
   {
-    "id": "aicode",
-    "name": "VantaCode",
-    "type": "OPENAI",
-    "baseUrl": "https://ai.murk.top/v1",
-    "isRecommended": true,
-    "badge": null,
-    "websiteUrl": "https://ai.murk.top",
-    "tags": [
-      "签到领额度"
-    ]
-  },
-  {
     "id": "siliconflow",
     "name": "SiliconFlow",
     "type": "OPENAI",
@@ -128,15 +116,15 @@
     ]
   },
   {
-    "id": "qiniu",
-    "name": "七牛云 AI",
+    "id": "vantacode",
+    "name": "VantaCode",
     "type": "OPENAI",
-    "baseUrl": "https://api.qnaigc.com/v1",
-    "isRecommended": false,
+    "baseUrl": "https://vanta.loc.cc/v1",
+    "isRecommended": true,
     "badge": null,
-    "websiteUrl": "https://s.qiniu.com/vUryau",
+    "websiteUrl": "https://vanta.loc.cc",
     "tags": [
-      "注册送300万Token"
+      "签到领额度"
     ]
   }
 ]
