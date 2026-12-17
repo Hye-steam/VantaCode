@@ -39,6 +39,11 @@ object ProviderPresetLibrary {
     const val PROVIDERS_ASSET_FILE_NAME = "providers.json"
     const val REMOTE_PROVIDERS_PATH = "data/providers.json"
 
+    /** 供应商预设数据源：本仓库 vantacode-android 分支（改自建预设，不再依赖上游 jieapi/aicode）。 */
+    private const val PROVIDERS_OWNER = "Hye-steam"
+    private const val PROVIDERS_REPO = "VantaCode"
+    private const val PROVIDERS_BRANCH = "vantacode-android"
+
     private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile
@@ -55,7 +60,12 @@ object ProviderPresetLibrary {
         if (refreshAttemptedThisProcess) return@withContext
         refreshAttemptedThisProcess = true
 
-        val fetcher = RepoDataFetcher(context)
+        val fetcher = RepoDataFetcher(
+            context,
+            owner = PROVIDERS_OWNER,
+            repo = PROVIDERS_REPO,
+            branch = PROVIDERS_BRANCH
+        )
         val remoteResult = runCatching { fetcher.fetch(REMOTE_PROVIDERS_PATH) }.getOrNull()
         val remoteContent = when (remoteResult) {
             is RepoDataFetcher.FetchResult.Success -> remoteResult.content
@@ -86,7 +96,12 @@ object ProviderPresetLibrary {
         cached?.let { return it }
 
         // 1. 尝试直接读取本地磁盘缓存文件（由 RepoDataFetcher 写入）
-        val diskContent = RepoDataFetcher(context).readLocalCache(REMOTE_PROVIDERS_PATH)
+        val diskContent = RepoDataFetcher(
+            context,
+            owner = PROVIDERS_OWNER,
+            repo = PROVIDERS_REPO,
+            branch = PROVIDERS_BRANCH
+        ).readLocalCache(REMOTE_PROVIDERS_PATH)
         if (!diskContent.isNullOrBlank()) {
             val parsed = runCatching {
                 json.decodeFromString<List<ProviderPreset>>(diskContent)
