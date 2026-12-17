@@ -1,11 +1,11 @@
 {
-  "versionName": "anta.gateway-1.0.185",
-  "versionCode": 195,
-  "tag": "vanta.gateway-1.0.185",
-  "publishedAt": "2026-12-17T02:06:59Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/vanta.gateway-1.0.185/VantaCode-anta.gateway-1.0.185.apk",
-  "assetName": "VantaCode-anta.gateway-1.0.185.apk",
-  "assetSize": 40358175,
-  "sha256": "0f131cfb785bd34ffc4fa5c70fd536fc8783c8fc82e2cbc6e6a2348add64278c",
-  "notes": "website: sync data.json (auto)\n"
+  "versionName": "5.9.83",
+  "versionCode": 196,
+  "tag": "v5.9.83",
+  "publishedAt": "2026-12-17T11:17:46Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.83/VantaCode-5.9.83.apk",
+  "assetName": "VantaCode-5.9.83.apk",
+  "assetSize": 40357983,
+  "sha256": "c2922a2f78181621e0bc3baec2698f47c5b9a043a3bd7d2425c3a27a08815f46",
+  "notes": "feat(settings): 内置 VantaCode 供应商（vanta.loc.cc），移除 aicode 与七牛云 AI\n"
 }
