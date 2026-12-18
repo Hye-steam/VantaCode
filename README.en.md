@@ -125,7 +125,7 @@ If VantaCode is helpful to you, give it a [Star](https://github.com/Hye-steam/Va
 
 ## Feedback & Contribution
 
-- **QQ group**: join the [VantaCode QQ group](https://qm.qq.com/q/ByvqODJdIs) (group number: 1094669183) to share tips and feedback
+- **QQ group**: 1094669183 — share tips and feedback
 - **Bug reports**: open an [Issue](https://github.com/Hye-steam/VantaCode/issues) with reproduction steps, device model and OS version
 - **Feature requests**: discuss your ideas in [Issues](https://github.com/Hye-steam/VantaCode/issues)
 - **Contributing**: submit a [Pull Request](https://github.com/Hye-steam/VantaCode/pulls)

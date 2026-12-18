@@ -15,7 +15,7 @@
 </p>
 
 > **本项目是 [AiCode](https://github.com/jieapi/AiCode) 的修改分支**，遵循 GPL-3.0 协议分发。
-> 主要改动：更名为 VantaCode 并将包名改为 `com.vantacode`，可与原版共存；新增插件系统与插件市场、在线技能市场、多代理团队协作、定时任务、手机控制、桌宠与动态壁纸等扩展能力。
+> 主要改动：更名为 VantaCode 并将包名改为 `com.vantacode`，可与原版共存；内置 VantaCode 供应商，开箱有免费模型可用；新增插件系统与插件市场、在线技能市场、多代理团队协作、定时任务、手机控制、桌宠与动态壁纸等扩展能力。
 > 原始版权归 jieapi 与 AiCode 贡献者所有。
 
 ## 开源协议合规声明
@@ -59,13 +59,13 @@
 
 VantaCode 是运行在 Android 上的通用 AI 编程 Agent，把完整的 Linux 开发环境装进口袋：内置 Alpine Linux 容器与终端，AI 可以读写文件、执行 shell 命令、跑构建工具，写代码、调试、构建全在手机上完成；也可以把远程 SSH 服务器作为执行后端，让手机变成远程项目的移动工作站。
 
-无需预先折腾环境：装好 App，在「AI 供应商」里配好模型就能开始写代码，不用电脑、不用自己搭环境。VantaCode 不内置模型、不绑定任何厂商：支持 OpenAI / Anthropic / Gemini 协议与自定义供应商，模型、Key、接口地址全部由你自己配置。
+无需预先折腾环境：装好 App 就能开始写代码，不用电脑、不用自己搭环境。VantaCode 内置 VantaCode 供应商（vanta.loc.cc），开箱有免费模型可用；同时不绑定任何厂商，支持 OpenAI / Anthropic / Gemini 协议与自定义供应商，想换自己的模型、Key、接口地址随时在「AI 供应商」里配置。
 
 ## 与原版 AiCode 的区别
 
-核心的 Agent、终端容器、编辑器、Git、MCP 等能力与原版同源。在此基础上，VantaCode 增加了这些扩展（对比双方当前最新版，原版 v1.14.x / VantaCode v5.9.82）：
+核心的 Agent、终端容器、编辑器、Git、MCP 等能力与原版同源。在此基础上，VantaCode 增加了这些扩展（对比双方当前最新版，原版 v1.14.1-rc3 / VantaCode v5.9.83）：
 
-- **开箱有免费模型可用**：原版不内置模型，必须自己配供应商和 Key 才能用；VantaCode 打开就有免费模型渠道可以直接使用，先用起来再说，想换自己的供应商随时换
+- **开箱有免费模型可用**：原版不内置模型，必须自己配供应商和 Key 才能用；VantaCode 内置 VantaCode 供应商（vanta.loc.cc），打开就有免费模型可以直接使用，先用起来再说，想换自己的供应商随时换
 - **更成熟的插件生态**：原版插件系统尚在预览阶段；VantaCode 有自有插件商店（60+ 插件，每小时同步上游商店），插件可注册成 AI 供应商、提供原生面板与工具、挂载 hooks，网关、桌宠、工具类插件装完即用
 - **在线技能市场**：搜索安装社区技能（SKILL.md），三级容错拉取，装完 agent 按需加载
 - **多代理团队**：原版只有子代理并行；VantaCode 可把多个子代理编成团队群聊协作，任务分派与执行委托
@@ -93,7 +93,7 @@ VantaCode 是运行在 Android 上的通用 AI 编程 Agent，把完整的 Linux
 
 ### 模型与供应商
 
-- **不绑定模型**：不内置模型、不锁厂商，模型、Key、接口都由你配置
+- **内置供应商、不锁厂商**：内置 VantaCode 供应商（vanta.loc.cc）开箱可用；也可自配模型、Key 与接口，不绑定任何厂商
 - **协议支持**：兼容 OpenAI / Anthropic / Gemini 协议，含 Responses，预置多家官方供应商并支持自定义；模型列表与价格可自定义
 - **多 Key 轮换**：同一供应商可配多个 Key，顺序或轮询切换；推理强度可调
 
@@ -122,7 +122,7 @@ VantaCode 是运行在 Android 上的通用 AI 编程 Agent，把完整的 Linux
 |------|------|
 | 系统要求 | Android 8.0+（API 26），arm64-v8a / x86_64 |
 | 下载 | [GitHub Releases](https://github.com/Hye-steam/VantaCode/releases/latest) 或[官网下载中心](https://hye-steam.github.io/VantaCode/) |
-| 上手 | 设置 → AI 供应商添加模型 → 容器与镜像选择本地或 SSH → 新建会话开始对话 |
+| 上手 | 内置 VantaCode 供应商开箱可用（想换自己的模型：设置 → AI 供应商添加）→ 容器与镜像选择本地或 SSH → 新建会话开始对话 |
 | 更新日志 | [Releases](https://github.com/Hye-steam/VantaCode/releases)（全部版本与说明） |
 
 ## Star
