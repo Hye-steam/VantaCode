@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.84",
-  "versionCode": 197,
-  "tag": "v5.9.84",
-  "publishedAt": "2026-12-18T15:52:45Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.84/VantaCode-5.9.84.apk",
-  "assetName": "VantaCode-5.9.84.apk",
-  "assetSize": 40357923,
-  "sha256": "0b9bf77dab1cb91f198fb92741c09fef1c24a2b6c821e59548c805c471e012a3",
-  "notes": "fix(settings): 用户协议链接的仓库名改为 Hye-steam/VantaCode\n"
+  "versionName": "5.9.85",
+  "versionCode": 198,
+  "tag": "v5.9.85",
+  "publishedAt": "2026-12-18T17:39:36Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.85/VantaCode-5.9.85.apk",
+  "assetName": "VantaCode-5.9.85.apk",
+  "assetSize": 40360407,
+  "sha256": "5c63880bb5db15279375e89d70da10679b656eab44e41ed93c2986119f870fa4",
+  "notes": "feat(settings): 模型测试按模态选端点（对话/图片/视频/语音），解析 supported_endpoint_types\n"
 }
