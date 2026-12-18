@@ -826,6 +826,6 @@ private fun markStarPromptDone(context: Context) {
 /** 交流群号：点一下复制。 */
 private const val QQ_GROUP_NUMBER = "1094669183"
 
-private const val GITHUB_REPO_URL = "https://github.com/Hye-steam/VantaCode-Desktop"
-private const val LICENSE_URL = "https://github.com/Hye-steam/VantaCode-Desktop/blob/vantacode-android/LICENSE"
+private const val GITHUB_REPO_URL = "https://github.com/Hye-steam/VantaCode"
+private const val LICENSE_URL = "https://github.com/Hye-steam/VantaCode/blob/vantacode-android/LICENSE"
 private const val ICON_PX_DP = 48
