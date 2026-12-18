@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-18T14:54:55Z",
+  "generated_at": "2026-12-18T19:40:13Z",
   "generated_date": "2026-12-18",
   "plugin_count": 65,
   "products": {
     "android": {
       "name": "VantaCode 安卓版",
-      "version_display": "v5.9.83",
-      "tag": "v5.9.83",
-      "asset_name": "VantaCode-5.9.83.apk",
+      "version_display": "v5.9.85",
+      "tag": "v5.9.85",
+      "asset_name": "VantaCode-5.9.85.apk",
       "asset_ext": "APK",
-      "size_bytes": 40357983,
+      "size_bytes": 40360407,
       "size_mib": "38.5 MiB",
-      "published_date": "2026-12-17",
-      "url": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.83/VantaCode-5.9.83.apk",
+      "published_date": "2026-12-18",
+      "url": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.85/VantaCode-5.9.85.apk",
       "sha256": null,
-      "release_count": 83
+      "release_count": 85
     },
     "gate-android": {
       "name": "VantaGate 安卓版",
