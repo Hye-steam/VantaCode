@@ -230,7 +230,7 @@ class UpdateCheckService @Inject constructor(
         } ?: emptyList()
 
     private companion object {
-        const val GITHUB_RELEASES_API = "https://api.github.com/repos/Hye-steam/VantaCode-Desktop/releases"
+        const val GITHUB_RELEASES_API = "https://api.github.com/repos/Hye-steam/VantaCode/releases"
         /**
          * 静态版本清单（CI 发版时写入）。
          *
@@ -238,7 +238,7 @@ class UpdateCheckService @Inject constructor(
          * 按 IP 的每小时 60 次限流，开着 VPN 的用户也能正常检查更新。
          */
         const val MANIFEST_URL =
-            "https://raw.githubusercontent.com/Hye-steam/VantaCode-Desktop/vantacode-android/version.json"
+            "https://raw.githubusercontent.com/Hye-steam/VantaCode/vantacode-android/version.json"
         const val SHA256_PREFIX = "sha256:"
         val SHARED_CLIENT by lazy {
             okhttp3.OkHttpClient.Builder()
