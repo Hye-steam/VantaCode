@@ -43,7 +43,7 @@ class MarketRepository @Inject constructor(
     companion object {
         /** 自托管注册表：优先读它，便于随时增删条目而不用发版。 */
         const val SKILL_REGISTRY_URL =
-            "https://raw.githubusercontent.com/Hye-steam/VantaCode-Desktop/vantacode-android/skills-registry.json"
+            "https://raw.githubusercontent.com/Hye-steam/VantaCode/vantacode-android/skills-registry.json"
 
         /** 注册表不可用时的在线兜底：按 GitHub 话题聚合社区技能仓库。 */
         private const val GITHUB_SKILL_SEARCH =
