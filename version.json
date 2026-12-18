@@ -1,11 +1,11 @@
 {
-  "versionName": "5.9.83",
-  "versionCode": 196,
-  "tag": "v5.9.83",
-  "publishedAt": "2026-12-17T11:17:46Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.83/VantaCode-5.9.83.apk",
-  "assetName": "VantaCode-5.9.83.apk",
-  "assetSize": 40357983,
-  "sha256": "c2922a2f78181621e0bc3baec2698f47c5b9a043a3bd7d2425c3a27a08815f46",
-  "notes": "feat(settings): 内置 VantaCode 供应商（vanta.loc.cc），移除 aicode 与七牛云 AI\n"
+  "versionName": "5.9.84",
+  "versionCode": 197,
+  "tag": "v5.9.84",
+  "publishedAt": "2026-12-18T15:52:45Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/v5.9.84/VantaCode-5.9.84.apk",
+  "assetName": "VantaCode-5.9.84.apk",
+  "assetSize": 40357923,
+  "sha256": "0b9bf77dab1cb91f198fb92741c09fef1c24a2b6c821e59548c805c471e012a3",
+  "notes": "fix(settings): 用户协议链接的仓库名改为 Hye-steam/VantaCode\n"
 }
