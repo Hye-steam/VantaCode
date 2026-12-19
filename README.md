@@ -63,7 +63,7 @@ VantaCode 是运行在 Android 上的通用 AI 编程 Agent，把完整的 Linux
 
 ## 与原版 AiCode 的区别
 
-核心的 Agent、终端容器、编辑器、Git、MCP 等能力与原版同源。在此基础上，VantaCode 增加了这些扩展（对比双方当前最新版，原版 v1.14.1-rc3 / VantaCode v5.9.83）：
+核心的 Agent、终端容器、编辑器、Git、MCP 等能力与原版同源。在此基础上，VantaCode 增加了这些扩展（对比双方当前最新版，原版 v1.14.1-rc3 / VantaCode v5.9.85）：
 
 - **开箱有免费模型可用**：原版不内置模型，必须自己配供应商和 Key 才能用；VantaCode 内置 VantaCode 供应商（vanta.loc.cc），打开就有免费模型可以直接使用，先用起来再说，想换自己的供应商随时换
 - **更成熟的插件生态**：原版插件系统尚在预览阶段；VantaCode 有自有插件商店（60+ 插件，每小时同步上游商店），插件可注册成 AI 供应商、提供原生面板与工具、挂载 hooks，网关、桌宠、工具类插件装完即用
@@ -96,6 +96,7 @@ VantaCode 是运行在 Android 上的通用 AI 编程 Agent，把完整的 Linux
 - **内置供应商、不锁厂商**：内置 VantaCode 供应商（vanta.loc.cc）开箱可用；也可自配模型、Key 与接口，不绑定任何厂商
 - **协议支持**：兼容 OpenAI / Anthropic / Gemini 协议，含 Responses，预置多家官方供应商并支持自定义；模型列表与价格可自定义
 - **多 Key 轮换**：同一供应商可配多个 Key，顺序或轮询切换；推理强度可调
+- **模型测试按模态选端点**：测试模型时按对话 / 图片 / 视频 / 语音模态选择对应端点，并解析模型声明的 `supported_endpoint_types`
 
 ### 开发环境
 
