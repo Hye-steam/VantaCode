@@ -17,6 +17,7 @@ package dev.aigw.desktop
  * - raccoon：网页登录（Quark 回调；登录时不得传 login_source=desktop）
  * - custom：填 base URL + key
  * - freepool：一键启用，无需登录
+ * - xingchi / jarvis / keyruo / openminds / dshapi / mengma：粘贴 API Key
  */
 object ProviderMeta {
 
@@ -34,6 +35,12 @@ object ProviderMeta {
         "jimeng" -> "即梦"
         "chatgpt" -> "ChatGPT"
         "muse" -> "muse.ai"
+        "xingchi" -> "星驰"
+        "jarvis" -> "贾维斯"
+        "keyruo" -> "KEY RUO"
+        "openminds" -> "OpenMinds"
+        "dshapi" -> "DSH API"
+        "mengma" -> "MengMa AI"
         else -> providerId
     }
 
@@ -52,6 +59,8 @@ object ProviderMeta {
         "raccoon" -> listOf("网页登录")
         "custom" -> listOf("添加自定义账号")
         "freepool" -> listOf("一键启用，无需登录")
+        "xingchi", "jarvis", "keyruo", "openminds", "dshapi", "mengma" ->
+            listOf("粘贴 API Key")
         else -> listOf("JSON 导入")
     }
 }

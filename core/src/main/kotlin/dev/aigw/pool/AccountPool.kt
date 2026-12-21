@@ -145,7 +145,10 @@ class AccountPool(private val dataDir: File) {
     fun updateBalance(providerId: String, uid: String, info: BalanceInfo) {
         get(providerId, uid)?.let {
             // 未知余额不覆盖已知值：一次失败查询不能把积分静默抹成 0
-            if (info.known) it.state.balance = info.remain
+            if (info.known) {
+                it.state.balance = info.remain
+                it.state.balanceUnit = info.unit
+            }
             it.state.enterprise = info.enterprise
             it.state.lastBalanceAt = System.currentTimeMillis()
             persistState(providerId, uid, it.state)

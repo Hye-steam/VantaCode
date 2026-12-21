@@ -48,6 +48,7 @@ data class AccountUi(
     val enterprise: Boolean,
     val disabledReason: String?,
     val region: String?,
+    val balanceUnit: String = "积分",
 )
 
 data class ModelUi(
@@ -209,19 +210,23 @@ class GateViewModel(
 
     fun refreshAll() {
         val entries = engine.pool.all()
-        val accounts = entries.map {
+        val accounts = entries.map { entry ->
+            val account = entry.account
+            val balanceUnit = if (entry.state.balance != null) entry.state.balanceUnit
+                else engine.accountBalanceUnit(account)
             AccountUi(
-                providerId = it.account.providerId,
-                uid = it.account.uid,
-                displayName = it.account.displayName,
-                balance = it.state.balance,
-                enabled = it.state.enabled,
-                lastError = it.state.lastError,
-                checkedInToday = it.state.checkedInToday(),
-                inCooldown = it.state.inCooldown(),
-                enterprise = it.state.enterprise,
-                disabledReason = it.state.disabledReason,
-                region = engine.regionOf(it.account),
+                providerId = account.providerId,
+                uid = account.uid,
+                displayName = account.displayName,
+                balance = entry.state.balance,
+                enabled = entry.state.enabled,
+                lastError = entry.state.lastError,
+                checkedInToday = entry.state.checkedInToday(),
+                inCooldown = entry.state.inCooldown(),
+                enterprise = entry.state.enterprise,
+                disabledReason = entry.state.disabledReason,
+                region = engine.regionOf(account),
+                balanceUnit = balanceUnit,
             )
         }
         val s = engine.settings

@@ -10,7 +10,11 @@ name: Build VantaGate Desktop
 on:
   push:
     branches: [vantagate-desktop]
+    tags: ["vantagate-desktop-v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-windows:
@@ -42,7 +46,14 @@ jobs:
       - name: Upload .exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VantaGate-2.17.0-win64
+          name: VantaGate-${{ github.ref_name }}-win64
           path: desktop/build/compose/binaries/main/exe/*.exe
           if-no-files-found: error
+
+      - name: Publish desktop release
+        if: startsWith(github.ref, 'refs/tags/vantagate-desktop-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: VantaGate Desktop ${{ github.ref_name }}
+          files: desktop/build/compose/binaries/main/exe/*.exe
 ---

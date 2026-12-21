@@ -63,7 +63,9 @@ fun ProvidersScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "账号 ${accounts.count { it.enabled }}/${accounts.size} 启用" +
-                                if (balances.isNotEmpty()) " · 积分合计 %.1f".format(balances.sum()) else "",
+                                if (balances.isNotEmpty()) {
+                                    " · ${accounts.firstOrNull { it.balance != null }?.balanceUnit ?: "积分"} 合计 %.2f".format(balances.sum())
+                                } else "",
                             color = theme.ink2,
                             fontSize = 13.sp,
                         )
@@ -181,10 +183,11 @@ fun ProviderDetailScreen(
                 Row {
                     Column(Modifier.weight(1f)) {
                         Text(account.displayName, color = theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(if (account.balanceUnit == "USD") "USD 余额" else "积分余额", color = theme.ink2, fontSize = 12.sp)
                         Text(
                             "uid ${account.uid}" +
                                 (account.region?.let { " · 区域 $it" } ?: "") +
-                                (account.balance?.let { " · 积分 %.1f".format(it) } ?: " · 积分未知") +
+                                (account.balance?.let { " · ${account.balanceUnit} %.2f".format(it) } ?: " · ${account.balanceUnit}未知") +
                                 (if (account.checkedInToday) " · 今日已签到" else "") +
                                 (if (account.inCooldown) " · 冷却中" else "") +
                                 (if (account.enterprise) " · 企业号" else ""),

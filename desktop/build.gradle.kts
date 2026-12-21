@@ -18,7 +18,7 @@ plugins {
 // ---------------------------------------------------------------------------
 
 // 安装器版本（与下面 nativeDistributions.packageVersion、Inno 脚本共用）。
-val vantagateVersion = "2.17.0"
+val vantagateVersion = "2.18.0"
 val decodeIcons = tasks.register("decodeIcons") {
     val iconsDir = layout.projectDirectory.dir("icons")
     val outDir = layout.buildDirectory.dir("generated/assets")

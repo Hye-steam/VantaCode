@@ -141,6 +141,13 @@ fun AddAccountScreen(
                         PrimaryButton(theme, "一键启用") { vm.addFreePoolAccount() }
                     }
                 }
+                // 这 6 家都是 API Key 直连，粘贴站点 key 即可
+                "xingchi", "jarvis", "keyruo", "openminds", "dshapi", "mengma" -> {
+                    LoopCard(theme) {
+                        SectionTitle(theme, ProviderMeta.displayName(providerId))
+                        PasteCredential(vm, theme, providerId, "粘贴 API Key")
+                    }
+                }
                 else -> {
                     LoopCard(theme) {
                         SectionTitle(theme, ProviderMeta.displayName(providerId))
