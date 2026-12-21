@@ -40,6 +40,12 @@ import dev.aigw.provider.doubao.DoubaoProvider
 import dev.aigw.provider.chatgpt.ChatGptProvider
 import dev.aigw.provider.jimeng.JimengProvider
 import dev.aigw.provider.muse.MuseProvider
+import dev.aigw.provider.relay.DshApiProvider
+import dev.aigw.provider.relay.JarvisProvider
+import dev.aigw.provider.relay.KeyRuoProvider
+import dev.aigw.provider.relay.MengMaProvider
+import dev.aigw.provider.relay.OpenMindsProvider
+import dev.aigw.provider.relay.XingchiProvider
 import dev.aigw.provider.freepool.FreePoolProvider
 import dev.aigw.provider.loomy.LoomyProvider
 import dev.aigw.provider.mimo.MimoProvider
@@ -115,6 +121,12 @@ class Engine(val dataDir: File) {
         JimengProvider(),
         ChatGptProvider(),
         MuseProvider(transport = { museWebTransport }),
+        XingchiProvider(),
+        JarvisProvider(),
+        KeyRuoProvider(),
+        OpenMindsProvider(),
+        DshApiProvider(),
+        MengMaProvider(),
     )
     private val providerById: Map<String, Provider> = providers.associateBy { it.id }
     private val gates = ConcurrentHashMap<String, Semaphore>()
@@ -406,6 +418,12 @@ class Engine(val dataDir: File) {
         prefix == JimengProvider.ID -> JimengProvider.ID
         prefix == ChatGptProvider.ID -> ChatGptProvider.ID
         prefix == MuseProvider.ID -> MuseProvider.ID
+        prefix == XingchiProvider.ID -> XingchiProvider.ID
+        prefix == JarvisProvider.ID -> JarvisProvider.ID
+        prefix == KeyRuoProvider.ID -> KeyRuoProvider.ID
+        prefix == OpenMindsProvider.ID -> OpenMindsProvider.ID
+        prefix == DshApiProvider.ID -> DshApiProvider.ID
+        prefix == MengMaProvider.ID -> MengMaProvider.ID
         else -> null
     }
 

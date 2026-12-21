@@ -299,6 +299,12 @@ private fun callProviderName(providerId: String): String = when (providerId) {
     "chatglm" -> "智谱清言"
     "custom" -> "自定义供应商"
     "doubao" -> "豆包"
+    "xingchi" -> "星驰"
+    "jarvis" -> "贾维斯"
+    "keyruo" -> "KEY RUO"
+    "openminds" -> "OpenMinds"
+    "dshapi" -> "DSH API"
+    "mengma" -> "MengMa AI"
     else -> providerId
 }
 
@@ -647,6 +653,12 @@ private fun providerLabel(providerId: String): String = when (providerId) {
     "chatglm" -> "智谱清言"
     "custom" -> "自定义供应商"
     "doubao" -> "豆包"
+    "xingchi" -> "星驰"
+    "jarvis" -> "贾维斯"
+    "keyruo" -> "KEY RUO"
+    "openminds" -> "OpenMinds"
+    "dshapi" -> "DSH API"
+    "mengma" -> "MengMa AI"
     else -> providerId
 }
 

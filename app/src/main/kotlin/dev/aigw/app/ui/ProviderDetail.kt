@@ -80,6 +80,12 @@ internal enum class DetailKind(
     Jimeng("即梦", "字节图片生成 · 每日 66 积分", "jimeng", dev.aigw.app.R.drawable.ic_provider_jimeng),
     Chatgpt("ChatGPT", "Codex 后端 · 免费账号可用", "chatgpt", dev.aigw.app.R.drawable.ic_provider_chatgpt),
     Muse("muse.ai", "生图与生视频 · 网页会话", "muse", dev.aigw.app.R.drawable.ic_provider_muse),
+    Xingchi("星驰", "公益站 · Responses 接口", "xingchi", dev.aigw.app.R.drawable.ic_provider_xingchi),
+    Jarvis("贾维斯", "公益站 · Responses 接口", "jarvis", dev.aigw.app.R.drawable.ic_provider_jarvis),
+    KeyRuo("KEY RUO", "公益站 · Responses 接口", "keyruo", dev.aigw.app.R.drawable.ic_provider_keyruo),
+    OpenMinds("OpenMinds", "公益站 · Responses 接口", "openminds", dev.aigw.app.R.drawable.ic_provider_openminds),
+    DshApi("DSH API", "中转站 · 多端点自动切换", "dshapi", dev.aigw.app.R.drawable.ic_provider_dshapi),
+    MengMa("MengMa AI", "图片生成站 · gpt-image", "mengma", dev.aigw.app.R.drawable.ic_provider_mengma),
     Relay("自定义供应商", "聚合接入", "custom", dev.aigw.app.R.drawable.ic_provider_relay),
     ;
 
@@ -104,6 +110,12 @@ internal fun providerIconBg(kind: DetailKind): Color = when (kind) {
     DetailKind.Jimeng -> LoopColors.brandSoft
     DetailKind.Chatgpt -> LoopColors.accentGreenSoft
     DetailKind.Muse -> LoopColors.brandSoft
+    DetailKind.Xingchi -> LoopColors.accentOrangeSoft
+    DetailKind.Jarvis -> LoopColors.accentBlueSoft
+    DetailKind.KeyRuo -> LoopColors.accentGreenSoft
+    DetailKind.OpenMinds -> LoopColors.brandSoft
+    DetailKind.DshApi -> LoopColors.accentBlueSoft
+    DetailKind.MengMa -> LoopColors.accentCream
     DetailKind.FreePool -> LoopColors.accentGreenSoft
     DetailKind.Relay -> LoopColors.brandSoft
     // 官方图标自带蓝紫底，再套一层底色会露出一圈边

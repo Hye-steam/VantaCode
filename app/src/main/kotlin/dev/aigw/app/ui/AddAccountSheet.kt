@@ -325,6 +325,14 @@ internal fun AddAccountSheet(
                     }
                     OpButton("刷新余额", Icons.Outlined.Refresh) { vm.refreshCredits(kind.providerId) }
                 }
+                DetailKind.Xingchi, DetailKind.Jarvis, DetailKind.KeyRuo,
+                DetailKind.OpenMinds, DetailKind.DshApi, DetailKind.MengMa -> {
+                    // 这 6 家都是 API Key 直连：粘贴站点 key 即可
+                    OpButton("粘贴 API Key", Icons.Outlined.Code, primary = true) {
+                        onImport()
+                    }
+                    OpButton("刷新余额", Icons.Outlined.Refresh) { vm.refreshCredits(kind.providerId) }
+                }
                 DetailKind.Relay -> {
                     // 与供应商列表页右下角 + 球的弹层一致：名称 / 接口 / 密钥
                     OpButton("添加自定义账号", Icons.Outlined.Link, primary = true) {

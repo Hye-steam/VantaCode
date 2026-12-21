@@ -136,6 +136,42 @@ private enum class ProviderKind(
         providerId = "muse",
         logoRes = R.drawable.ic_provider_muse,
     ),
+    Xingchi(
+        title = "星驰",
+        tagline = "公益站 · Responses 接口 · 需 API Key",
+        providerId = "xingchi",
+        logoRes = R.drawable.ic_provider_xingchi,
+    ),
+    Jarvis(
+        title = "贾维斯",
+        tagline = "公益站 · Responses 接口 · 需 API Key",
+        providerId = "jarvis",
+        logoRes = R.drawable.ic_provider_jarvis,
+    ),
+    KeyRuo(
+        title = "KEY RUO",
+        tagline = "公益站 · Responses 接口 · 需 API Key",
+        providerId = "keyruo",
+        logoRes = R.drawable.ic_provider_keyruo,
+    ),
+    OpenMinds(
+        title = "OpenMinds",
+        tagline = "公益站 · Responses 接口 · 需 API Key",
+        providerId = "openminds",
+        logoRes = R.drawable.ic_provider_openminds,
+    ),
+    DshApi(
+        title = "DSH API",
+        tagline = "中转站 · 多端点自动切换",
+        providerId = "dshapi",
+        logoRes = R.drawable.ic_provider_dshapi,
+    ),
+    MengMa(
+        title = "MengMa AI",
+        tagline = "图片生成站 · gpt-image",
+        providerId = "mengma",
+        logoRes = R.drawable.ic_provider_mengma,
+    ),
     Relay(
         title = "自定义供应商",
         tagline = "填 Base URL 与密钥即可添加",
@@ -357,6 +393,12 @@ private fun providerIconBg(kind: ProviderKind): Color = when (kind) {
     ProviderKind.Jimeng -> LoopColors.brandSoft
     ProviderKind.Chatgpt -> LoopColors.accentGreenSoft
     ProviderKind.Muse -> LoopColors.brandSoft
+    ProviderKind.Xingchi -> LoopColors.accentOrangeSoft
+    ProviderKind.Jarvis -> LoopColors.accentBlueSoft
+    ProviderKind.KeyRuo -> LoopColors.accentGreenSoft
+    ProviderKind.OpenMinds -> LoopColors.brandSoft
+    ProviderKind.DshApi -> LoopColors.accentBlueSoft
+    ProviderKind.MengMa -> LoopColors.accentCream
     ProviderKind.FreePool -> LoopColors.accentGreenSoft
     ProviderKind.Relay -> LoopColors.brandSoft
 }
