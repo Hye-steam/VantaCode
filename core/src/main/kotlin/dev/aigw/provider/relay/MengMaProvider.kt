@@ -16,17 +16,7 @@ import dev.aigw.provider.SseSink
 import dev.aigw.util.Http
 import dev.aigw.util.Log
 
-/**
- * MengMa AI（mengmaai.pro）图片生成站。
- *
- * 与其他 sub2api 站不同，这里是图片生成站：
- *  - `/v1/models` 只列 gpt-image-* 模型；
- *  - `/v1/chat/completions` 是图片兼容入口，返回 Markdown 图片链接；
- *  - 无客户端白名单，裸 UA 也能 200；
- *  - 有 /v1/usage 可查余额（USD）。
- *
- * 因为它是 chat/completions 直通，不走 Responses 转换，单独实现。
- */
+/** MengMa AI 通过 chat/completions 提供图片生成兼容接口。 */
 class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport {
 
     override val id = ID
@@ -49,8 +39,7 @@ class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport
     }
 
     override fun listModels(account: ProviderAccount): Result<List<String>> {
-        val key = account.apiKey.ifBlank { account.secret }
-        if (key.isBlank()) return Result.success(DEFAULT_MODELS)
+        val key = apiKeyOf(account) ?: return Result.success(DEFAULT_MODELS)
         val r = Http.get("$HOST$MODELS_PATH", authHeaders(key), timeoutMs = 20_000)
         if (!r.ok) return Result.success(DEFAULT_MODELS)
         val out = runCatching {
@@ -64,10 +53,9 @@ class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport
     }
 
     override fun chat(account: ProviderAccount, request: ChatRequest, sink: SseSink?): ChatResult {
-        val key = account.apiKey.ifBlank { account.secret }
-        if (key.isBlank()) {
-            return ChatResult.Failure(ApiError(ApiError.Kind.AUTH, 401, "缺少 MengMa AI 的 API Key"))
-        }
+        val key = apiKeyOf(account) ?: return ChatResult.Failure(
+            ApiError(ApiError.Kind.AUTH, 401, "缺少 MengMa AI 的 API Key"),
+        )
         val model = request.model.substringAfter('/', request.model)
         val body = JsonObject().apply {
             request.body.entrySet().forEach { (k, v) -> if (k != "model") add(k, v) }
@@ -75,40 +63,39 @@ class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport
             addProperty("stream", request.stream)
         }
 
-        if (request.stream && sink != null) {
-            var events = 0
-            val r = runCatching {
-                Http.postStream(
+        val response = runCatching {
+            if (request.stream && sink != null) {
+                var events = 0
+                val r = Http.postStream(
                     url = "$HOST$CHAT_PATH",
                     headers = authHeaders(key),
                     json = body.toString(),
                     timeoutMs = 300_000,
                     onLine = { line ->
-                        val data = line.removePrefix("data:").trim()
-                        if (data.isNotEmpty()) {
-                            sink.onData(data)
-                            events++
+                        when {
+                            line.startsWith("data:") -> {
+                                val data = line.removePrefix("data:").trim()
+                                if (data.isEmpty()) true
+                                else {
+                                    sink.onData(data)
+                                    if (data != "[DONE]") events++
+                                    data != "[DONE]"
+                                }
+                            }
+                            line.startsWith(":") -> true
+                            else -> true
                         }
-                        data != "[DONE]"
                     },
                     onDone = { sink.onDone() },
                 )
-            }.getOrElse { e ->
-                return ChatResult.Failure(ApiError(ApiError.Kind.NETWORK, 0, "连接失败：${e.message}"))
+                r to events
+            } else {
+                Http.postJson("$HOST$CHAT_PATH", authHeaders(key), body.toString(), timeoutMs = 300_000) to 0
             }
-            if (!r.ok) {
-                val kind = when {
-                    r.status == 401 || r.status == 403 -> ApiError.Kind.AUTH
-                    r.status in 400..499 -> ApiError.Kind.CLIENT
-                    else -> ApiError.Kind.UPSTREAM
-                }
-                Log.warn("MengMa 上游 ${r.status}：${r.body.take(200)}")
-                return ChatResult.Failure(ApiError(kind, r.status, r.body.take(300)))
-            }
-            return ChatResult.Streamed(events)
+        }.getOrElse { e ->
+            return ChatResult.Failure(ApiError(ApiError.Kind.NETWORK, 0, "连接失败：${e.message}"))
         }
-
-        val r = Http.postJson("$HOST$CHAT_PATH", authHeaders(key), body.toString(), timeoutMs = 300_000)
+        val r = response.first
         if (!r.ok) {
             val kind = when {
                 r.status == 401 || r.status == 403 -> ApiError.Kind.AUTH
@@ -118,29 +105,18 @@ class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport
             Log.warn("MengMa 上游 ${r.status}：${r.body.take(200)}")
             return ChatResult.Failure(ApiError(kind, r.status, r.body.take(300)))
         }
+        if (request.stream && sink != null) return ChatResult.Streamed(events = response.second)
         val json = runCatching { JsonParser.parseString(r.body).asJsonObject }.getOrNull()
             ?: return ChatResult.Failure(ApiError(ApiError.Kind.UPSTREAM, 502, "MengMa 返回非 JSON"))
         return ChatResult.Aggregated(json)
     }
 
     override fun importCredentials(raw: String): ProviderAccount {
-        val key = raw.trim().let { t ->
-            if (t.startsWith("{")) {
-                runCatching {
-                    val o = JsonParser.parseString(t).asJsonObject
-                    o.get("apiKey")?.takeIf { it.isJsonPrimitive }?.asString
-                        ?: o.get("api_key")?.takeIf { it.isJsonPrimitive }?.asString
-                        ?: o.get("key")?.takeIf { it.isJsonPrimitive }?.asString
-                        ?: o.get("token")?.takeIf { it.isJsonPrimitive }?.asString
-                }.getOrNull().orEmpty()
-            } else {
-                t
-            }
-        }
+        val key = parseKey(raw)
         require(key.isNotBlank()) { "API Key 为空" }
         return ProviderAccount(
             providerId = ID,
-            uid = key.takeLast(8).ifEmpty { key.take(8) },
+            uid = key.takeLast(8),
             displayName = "MengMa AI " + key.takeLast(6),
             apiKey = key,
         )
@@ -150,8 +126,7 @@ class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport
         Result.success(CheckinResult.Skipped)
 
     override fun balance(account: ProviderAccount): Result<BalanceInfo> {
-        val key = account.apiKey.ifBlank { account.secret }
-        if (key.isBlank()) return Result.success(BalanceInfo(remain = -1.0))
+        val key = apiKeyOf(account) ?: return Result.success(BalanceInfo(remain = -1.0))
         val r = Http.get("$HOST$USAGE_PATH", authHeaders(key), timeoutMs = 20_000)
         if (!r.ok) return Result.success(BalanceInfo(remain = -1.0))
         val remain = runCatching {
@@ -159,12 +134,27 @@ class MengMaProvider : Provider, CredentialImportSupport, AccountActivitySupport
             (o.get("balance")?.takeIf { it.isJsonPrimitive }?.asDouble)
                 ?: (o.get("remaining")?.takeIf { it.isJsonPrimitive }?.asDouble)
         }.getOrNull() ?: return Result.success(BalanceInfo(remain = -1.0))
-        return Result.success(BalanceInfo(remain = remain))
+        return Result.success(BalanceInfo(remain = remain, unit = "USD"))
+    }
+
+    private fun apiKeyOf(account: ProviderAccount): String? =
+        account.apiKey.takeIf { it.isNotBlank() } ?: account.secret.takeIf { it.isNotBlank() }
+
+    private fun parseKey(raw: String): String {
+        val value = raw.trim()
+        if (!value.startsWith("{")) return value
+        return runCatching {
+            val obj = JsonParser.parseString(value).asJsonObject
+            listOf("apiKey", "api_key", "key", "token")
+                .firstNotNullOfOrNull { name ->
+                    obj.get(name)?.takeIf { it.isJsonPrimitive }?.asString?.takeIf { it.isNotBlank() }
+                }.orEmpty()
+        }.getOrDefault("")
     }
 
     private fun authHeaders(key: String): Map<String, String> = mapOf(
         "Authorization" to "Bearer $key",
         "Content-Type" to "application/json",
-        "User-Agent" to ResponsesWire.CLIENT_UA,
+        "Accept" to "application/json",
     )
 }

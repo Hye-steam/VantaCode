@@ -1372,6 +1372,10 @@ class Engine(val dataDir: File) {
     /** 所有已注册供应商的 id（内置 + 自定义）。 */
     fun providerIds(): List<String> = providers.map { it.id }
 
+    fun accountBalanceUnit(account: ProviderAccount): String =
+        if (account.providerId == "keyruo" || account.providerId == "dshapi" || account.providerId == "mengma") "USD"
+        else "积分"
+
     /** 供应商总开关：关闭后模型不进入列表，也无法通过任何前缀调用。 */
     fun isProviderEnabled(providerId: String): Boolean = providerId !in settings.disabledProviders
 

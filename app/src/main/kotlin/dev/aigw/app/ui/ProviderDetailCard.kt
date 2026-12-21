@@ -268,7 +268,7 @@ internal fun SwipeableAccountCard(
             Box(Modifier.fillMaxWidth().height(1.dp).background(LoopColors.line))
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("积分 ", fontSize = 12.sp, color = LoopColors.muted)
+                Text(if (account.balanceUnit == "USD") "余额 " else "积分 ", fontSize = 12.sp, color = LoopColors.muted)
                 Text(balanceText(account), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = LoopColors.text)
                 if (account.checkedInToday) {
                     Spacer(Modifier.width(6.dp))

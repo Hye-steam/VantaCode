@@ -27,6 +27,7 @@ data class AccountState(
     var lastCheckinAt: Long = 0,
     /** 企业号：个人签到/成长体系不适用。 */
     var enterprise: Boolean = false,
+    var balanceUnit: String = "积分",
     /** 连续失败次数（成功即清零）。 */
     var consecutiveFailures: Int = 0,
     /** 冷却截止时间戳；未冷却为 0。 */
@@ -51,6 +52,7 @@ data class BalanceInfo(
     val earliestAt: Long = 0,
     val earliestRemaining: Double = 0.0,
     val enterprise: Boolean = false,
+    val unit: String = "积分",
 ) {
     val known: Boolean get() = remain >= 0
 }

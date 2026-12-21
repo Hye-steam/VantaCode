@@ -159,6 +159,8 @@ internal object ResponsesWire {
         val toolCalls: List<ToolCall>,
         val error: String,
         val usage: Usage,
+        val responseId: String = "",
+        val created: Long = 0,
     )
 
     class ToolCall(val callId: String, val name: String, val arguments: String)
@@ -179,7 +181,12 @@ internal object ResponsesWire {
         var error = ""
         val toolCalls = mutableListOf<ToolCall>()
         var usage = Usage()
+        var responseId = ""
+        var created = 0L
 
+        if (!text.contains("data:")) {
+            return Parsed("", "", emptyList(), "Responses API returned no SSE events", Usage())
+        }
         text.split('\n').forEach { rawLine ->
             val line = rawLine.trim()
             if (!line.startsWith("data:")) return@forEach
@@ -187,6 +194,12 @@ internal object ResponsesWire {
             if (payload.isEmpty() || payload == "[DONE]") return@forEach
             val obj = runCatching { JsonParser.parseString(payload).asJsonObject }.getOrNull() ?: return@forEach
             val type = obj.get("type")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            if (type == "response.created") {
+                obj.get("response")?.takeIf { it.isJsonObject }?.asJsonObject?.let { response ->
+                    responseId = response.get("id")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                    created = response.get("created_at")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L
+                }
+            }
 
             when (type) {
                 "response.output_text.delta" -> {
@@ -241,22 +254,26 @@ internal object ResponsesWire {
                 }
             }
         }
-        return Parsed(content.toString(), reasoning.toString(), toolCalls, error, usage)
+        return Parsed(content.toString(), reasoning.toString(), toolCalls, error, usage, responseId, created)
     }
 
     /** 把解析结果转成 chat.completion.chunk 的 delta 帧列表。 */
     fun toChunkFrames(parsed: Parsed, model: String): List<String> {
         val frames = mutableListOf<String>()
-        if (parsed.reasoning.isNotBlank()) {
-            frames.add(chunkFrame(content = "", model = model, reasoning = parsed.reasoning))
+        val responseId = parsed.responseId.ifEmpty {
+            "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24)
         }
-        if (parsed.content.isNotBlank()) frames.add(chunkFrame(content = parsed.content, model = model))
+        val created = parsed.created.takeIf { it > 0 } ?: System.currentTimeMillis() / 1000
+        if (parsed.reasoning.isNotBlank()) {
+            frames.add(chunkFrame(content = "", model = model, reasoning = parsed.reasoning, id = responseId, created = created))
+        }
+        if (parsed.content.isNotBlank()) frames.add(chunkFrame(content = parsed.content, model = model, id = responseId, created = created))
         parsed.toolCalls.forEachIndexed { i, tc ->
             frames.add(
                 JsonObject().apply {
-                    addProperty("id", "chatcmpl-" + System.currentTimeMillis())
+                    addProperty("id", responseId)
                     addProperty("object", "chat.completion.chunk")
-                    addProperty("created", System.currentTimeMillis() / 1000)
+                    addProperty("created", created)
                     addProperty("model", model)
                     add("choices", JsonArray().apply {
                         add(JsonObject().apply {
@@ -284,6 +301,8 @@ internal object ResponsesWire {
                 content = "",
                 model = model,
                 finish = if (parsed.toolCalls.isNotEmpty()) "tool_calls" else "stop",
+                id = responseId,
+                created = created,
             ),
         )
         return frames
@@ -294,6 +313,8 @@ internal object ResponsesWire {
         model: String,
         reasoning: String = "",
         finish: String? = null,
+        id: String = "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24),
+        created: Long = System.currentTimeMillis() / 1000,
     ): String {
         val delta = JsonObject()
         if (content.isNotEmpty()) delta.addProperty("content", content)
@@ -304,12 +325,56 @@ internal object ResponsesWire {
             if (finish != null) addProperty("finish_reason", finish)
         }
         return JsonObject().apply {
-            addProperty("id", "chatcmpl-" + System.currentTimeMillis())
+            addProperty("id", id)
             addProperty("object", "chat.completion.chunk")
-            addProperty("created", System.currentTimeMillis() / 1000)
+            addProperty("created", created)
             addProperty("model", model)
             add("choices", JsonArray().apply { add(choice) })
         }.toString()
+    }
+
+    /** 把解析后的 Responses SSE 转成完整 chat.completion，包含工具调用和用量。 */
+    fun completionFromParsed(parsed: Parsed, model: String): JsonObject {
+        val message = JsonObject().apply {
+            addProperty("role", "assistant")
+            addProperty("content", parsed.content)
+            if (parsed.reasoning.isNotBlank()) addProperty("reasoning_content", parsed.reasoning)
+            if (parsed.toolCalls.isNotEmpty()) {
+                add("tool_calls", JsonArray().apply {
+                    parsed.toolCalls.forEachIndexed { index, call ->
+                        add(JsonObject().apply {
+                            addProperty("index", index)
+                            addProperty("id", call.callId.ifEmpty { "call_$index" })
+                            addProperty("type", "function")
+                            add("function", JsonObject().apply {
+                                addProperty("name", call.name)
+                                addProperty("arguments", call.arguments)
+                            })
+                        })
+                    }
+                })
+            }
+        }
+        return JsonObject().apply {
+            addProperty("id", parsed.responseId.ifEmpty {
+                "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24)
+            })
+            addProperty("object", "chat.completion")
+            addProperty("created", parsed.created.takeIf { it > 0 } ?: System.currentTimeMillis() / 1000)
+            addProperty("model", model)
+            add("choices", JsonArray().apply {
+                add(JsonObject().apply {
+                    addProperty("index", 0)
+                    add("message", message)
+                    addProperty("finish_reason", if (parsed.toolCalls.isNotEmpty()) "tool_calls" else "stop")
+                })
+            })
+            add("usage", JsonObject().apply {
+                addProperty("prompt_tokens", parsed.usage.input)
+                addProperty("completion_tokens", parsed.usage.output)
+                addProperty("total_tokens", parsed.usage.input + parsed.usage.output)
+            })
+        }
     }
 
     /** 非流式：把 Responses 的 output 转成 chat.completion 结构。 */
@@ -361,9 +426,16 @@ internal object ResponsesWire {
             }
         }
         return JsonObject().apply {
-            addProperty("id", "chatcmpl-" + System.currentTimeMillis())
+            addProperty(
+                "id",
+                json.get("id")?.takeIf { it.isJsonPrimitive }?.asString
+                    ?: "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24),
+            )
             addProperty("object", "chat.completion")
-            addProperty("created", System.currentTimeMillis() / 1000)
+            addProperty(
+                "created",
+                json.get("created_at")?.takeIf { it.isJsonPrimitive }?.asLong ?: System.currentTimeMillis() / 1000,
+            )
             addProperty("model", model)
             add("choices", JsonArray().apply {
                 add(JsonObject().apply {

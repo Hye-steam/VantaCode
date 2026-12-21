@@ -11,6 +11,7 @@ class OpenMindsProvider : Sub2ApiProvider(
     displayName = "OpenMinds",
     host = "https://openminds.one",
     defaultModels = listOf("gpt-6.1-sol", "gpt-6-astra", "gpt-6.3-astra"),
+    forceStream = true,
 ) {
     companion object {
         const val ID = "openminds"

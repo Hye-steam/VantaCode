@@ -10,6 +10,7 @@ class JarvisProvider : Sub2ApiProvider(
     displayName = "贾维斯",
     host = "https://jarvisai.to",
     defaultModels = listOf("gpt-6.1-sol", "gpt-6-astra", "gpt-6.3-astra"),
+    forceStream = true,
 ) {
     companion object {
         const val ID = "jarvis"

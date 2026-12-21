@@ -51,6 +51,7 @@ data class AccountUi(
     val lastError: String? = null,
     val lastErrorAt: Long = 0,
     val enterprise: Boolean = false,
+    val balanceUnit: String = "积分",
     /** 冷却截止时间戳；未冷却为 0。 */
     val cooldownUntil: Long = 0,
     /** 最小凭证 JSON（access_token/refresh_token，本应用与第三方工具粘贴用）。 */
@@ -396,6 +397,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     lastError = e.state.lastError,
                     lastErrorAt = e.state.lastErrorAt,
                     enterprise = e.state.enterprise,
+                    balanceUnit = if (e.state.balance != null) e.state.balanceUnit else engine.accountBalanceUnit(e.account),
                     cooldownUntil = e.state.cooldownUntil,
                     minimalJson = runCatching { engine.exportMinimalCredential(e.account.providerId, e.account.uid) }
                         .getOrDefault("{}"),

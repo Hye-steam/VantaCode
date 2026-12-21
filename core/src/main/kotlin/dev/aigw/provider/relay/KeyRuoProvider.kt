@@ -10,6 +10,7 @@ class KeyRuoProvider : Sub2ApiProvider(
     displayName = "KEY RUO",
     host = "https://api.keyruo.com",
     defaultModels = listOf("gpt-6.1-sol"),
+    forceStream = true,
     hasUsage = true,
 ) {
     companion object {

@@ -148,6 +148,28 @@ object Http {
         }
     }
 
+    /** POST JSON 并收集完整 SSE 响应；用于上游要求 Responses SSE、下游需要聚合 JSON 的协议转换。 */
+    fun postStreamCollect(
+        url: String,
+        headers: Map<String, String>,
+        json: String,
+        timeoutMs: Int = 300_000,
+    ): Result {
+        val body = StringBuilder()
+        val result = postStream(
+            url = url,
+            headers = headers,
+            json = json,
+            timeoutMs = timeoutMs,
+            onLine = { line ->
+                body.append(line).append('\n')
+                true
+            },
+            onDone = { },
+        )
+        return Result(result.status, if (result.ok) body.toString() else result.body)
+    }
+
     /**
      * POST multipart/form-data（单文件字段）。上游文件上传接口不收 JSON，
      * 这里单独实现，避免把二进制塞进字符串。

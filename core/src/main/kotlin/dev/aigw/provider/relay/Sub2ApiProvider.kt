@@ -1,6 +1,5 @@
 package dev.aigw.provider.relay
 
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.aigw.provider.AccountActivitySupport
@@ -31,10 +30,10 @@ abstract class Sub2ApiProvider(
     override val displayName: String,
     private val host: String,
     private val defaultModels: List<String>,
+    /** 上游请求是否强制 stream=true；贾维斯 / KEY RUO / OpenMinds 必须流式。 */
+    private val forceStream: Boolean = true,
     /** 有 /v1/usage（balance / remaining，单位 USD）时为 true。 */
     private val hasUsage: Boolean = false,
-    /** 多端点站点：按顺序尝试，成功过的记住优先用。 */
-    private val endpoints: List<String> = emptyList(),
 ) : Provider, CredentialImportSupport, AccountActivitySupport {
 
     override fun listModels(account: ProviderAccount): Result<List<String>> {
@@ -56,43 +55,19 @@ abstract class Sub2ApiProvider(
             ApiError(ApiError.Kind.AUTH, 401, "缺少 $displayName 的 API Key"),
         )
         val model = request.model.substringAfter('/', request.model).ifEmpty { defaultModels.first() }
-        val payload = ResponsesWire.toResponsesBody(request.body, model, forceStream = true)
+        val payload = ResponsesWire.toResponsesBody(request.body, model, forceStream = forceStream)
         val headers = authHeaders(key) + mapOf("Accept" to "text/event-stream")
 
-        val r = if (endpoints.isEmpty()) {
-            Http.postStream(
+        val r = try {
+            Http.postStreamCollect(
                 url = "$host/v1/responses",
                 headers = headers,
                 json = payload.toString(),
                 timeoutMs = 300_000,
-                onLine = { true },
-                onDone = { },
             )
-        } else {
-            // 多端点站点：一次请求按顺序试，连接类失败就换下一个端点
-            var last: Http.Result? = null
-            for (ep in endpoints) {
-                val res = runCatching {
-                    Http.postStream(
-                        url = "$ep/v1/responses",
-                        headers = headers,
-                        json = payload.toString(),
-                        timeoutMs = 300_000,
-                        onLine = { true },
-                        onDone = { },
-                    )
-                }.getOrNull()
-                if (res != null && res.ok) {
-                    last = res
-                    break
-                }
-                last = res ?: last
-                // 凭证问题（401/403）换端点没用，直接停
-                if (res != null && (res.status == 401 || res.status == 403)) break
-            }
-            last ?: Http.Result(0, "")
+        } catch (e: Exception) {
+            return ChatResult.Failure(ApiError(ApiError.Kind.NETWORK, 0, "连接失败：${e.message}"))
         }
-
         if (!r.ok) {
             val kind = when {
                 r.status == 401 || r.status == 403 -> ApiError.Kind.AUTH
@@ -104,6 +79,10 @@ abstract class Sub2ApiProvider(
         }
 
         val parsed = ResponsesWire.parseSse(r.body)
+        val responseId = parsed.responseId.ifEmpty {
+            "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24)
+        }
+        val created = parsed.created.takeIf { it > 0 } ?: System.currentTimeMillis() / 1000
         if (parsed.content.isBlank() && parsed.reasoning.isBlank() && parsed.toolCalls.isEmpty()) {
             return ChatResult.Failure(
                 ApiError(
@@ -115,11 +94,12 @@ abstract class Sub2ApiProvider(
         }
 
         if (request.stream && sink != null) {
-            ResponsesWire.toChunkFrames(parsed, model).forEach { sink.onData(it) }
+            val frames = ResponsesWire.toChunkFrames(parsed, model)
+            frames.forEach { sink.onData(it) }
             sink.onData("[DONE]")
             sink.onDone()
             return ChatResult.Streamed(
-                events = 2 + parsed.toolCalls.size,
+                events = frames.size,
                 inputTokens = parsed.usage.input,
                 outputTokens = parsed.usage.output,
                 cachedTokens = parsed.usage.cached,
@@ -131,25 +111,7 @@ abstract class Sub2ApiProvider(
         val agg = if (json != null && json.has("output")) {
             ResponsesWire.completionFromResponse(json, model)
         } else {
-            JsonObject().apply {
-                addProperty("id", "chatcmpl-" + System.currentTimeMillis())
-                addProperty("object", "chat.completion")
-                addProperty("created", System.currentTimeMillis() / 1000)
-                addProperty("model", model)
-                add("choices", JsonArray().apply {
-                    add(JsonObject().apply {
-                        addProperty("index", 0)
-                        add("message", JsonObject().apply {
-                            addProperty("role", "assistant")
-                            addProperty("content", parsed.content)
-                            if (parsed.reasoning.isNotBlank()) {
-                                addProperty("reasoning_content", parsed.reasoning)
-                            }
-                        })
-                        addProperty("finish_reason", if (parsed.toolCalls.isNotEmpty()) "tool_calls" else "stop")
-                    })
-                })
-            }
+            ResponsesWire.completionFromParsed(parsed, model)
         }
         return ChatResult.Aggregated(agg)
     }
@@ -190,7 +152,7 @@ abstract class Sub2ApiProvider(
             (o.get("balance")?.takeIf { it.isJsonPrimitive }?.asDouble)
                 ?: (o.get("remaining")?.takeIf { it.isJsonPrimitive }?.asDouble)
         }.getOrNull() ?: return Result.success(BalanceInfo(remain = -1.0))
-        return Result.success(BalanceInfo(remain = remain))
+        return Result.success(BalanceInfo(remain = remain, unit = "USD"))
     }
 
     /** 从 credential 里取 API Key：裸字符串、{apiKey}、{api_key}、{key} 都认。 */

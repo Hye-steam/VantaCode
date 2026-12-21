@@ -91,7 +91,9 @@ internal enum class DetailKind(
 
     val supportsActivity: Boolean get() = this == WorkBuddy || this == Trae || this == Chatglm || this == Raccoon
     val supportsImport: Boolean get() =
-        this == WorkBuddy || this == Trae || this == Mimo || this == Raccoon
+        this == WorkBuddy || this == Trae || this == Mimo || this == Raccoon ||
+            this == Xingchi || this == Jarvis || this == KeyRuo || this == OpenMinds ||
+            this == DshApi || this == MengMa
 }
 
 internal fun detailKindByName(name: String): DetailKind =
@@ -160,7 +162,8 @@ internal fun LoopActionButton(
 internal fun balanceText(account: AccountUi): String {
     val balance = account.balance ?: return "未知"
     if (account.enterprise && balance >= 1099511627776.0) return "不限量"
-    return "%,.0f".format(balance)
+    val value = if (account.balanceUnit == "USD") "$" + "%.2f".format(balance) else "%,.0f".format(balance)
+    return value
 }
 
 private val DETAIL_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
