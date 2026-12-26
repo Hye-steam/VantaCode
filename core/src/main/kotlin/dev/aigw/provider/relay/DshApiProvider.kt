@@ -21,7 +21,7 @@ import dev.aigw.util.Log
  *
  * 与其他 sub2api 站不同，它没有客户端白名单，`/v1/chat/completions` 与
  * `/v1/responses` 都能直接调，所以按插件端实现走 chat/completions 直通。
- * 默认域名 api.dshapi.icu 在国内会被 DNS 污染，维护 9 个端点并自动切换：
+ * 默认域名 api.dshapi.icu 在国内会被 DNS 污染，维护 HTTPS 端点并自动切换：
  * 连接失败与 5xx 换下一个，4xx 直接返回，成功端点优先用于后续请求。
  */
 class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport {
@@ -40,7 +40,6 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
         "https://api4.dshapi.icu",
         "https://api5.dshapi.icu",
         "https://api6.dshapi.icu",
-        "http://195.72.188.191:8082",
         "https://api.dshapi.icu",
     )
     private val defaultModels = listOf("deepseek-v4.1-flash")
@@ -89,7 +88,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
             ApiError(ApiError.Kind.AUTH, 401, "缺少 DSH API Key"),
         )
         val streaming = request.stream && sink != null
-        val model = request.model.substringAfter('/', request.model).ifEmpty { defaultModels.first() }
+        val model = request.model.removePrefix("$ID/").ifEmpty { defaultModels.first() }
         val body = JsonObject().apply {
             request.body.entrySet().forEach { (name, value) -> if (name != "model") add(name, value) }
             addProperty("model", model)
@@ -104,7 +103,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
                 val response = runCatching {
                     Http.postStream(
                         url = "$endpoint$CHAT_PATH",
-                        headers = authHeaders(key),
+                        headers = authHeaders(key) + ("Accept" to "text/event-stream"),
                         json = body.toString(),
                         timeoutMs = TIMEOUT_MS,
                         onLine = { line ->
@@ -113,7 +112,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
                                     val data = line.removePrefix("data:").trim()
                                     if (data.isEmpty()) true
                                     else {
-                                        sink!!.onData(data)
+                                        sink.onData(data)
                                         if (data != "[DONE]") {
                                             delivered = true
                                             events++
@@ -125,7 +124,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
                                 else -> true
                             }
                         },
-                        onDone = { sink!!.onDone() },
+                        onDone = {},
                     )
                 }.getOrNull()
 
@@ -136,6 +135,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
                     continue
                 }
                 if (response.ok) {
+                    sink.onDone()
                     markOk(endpoint)
                     return ChatResult.Streamed(events = events)
                 }
@@ -175,7 +175,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
             return ChatResult.Failure(lastError)
         }
 
-        val error = lastError ?: ApiError(ApiError.Kind.NETWORK, 0, "DSH API 的 9 个端点都未连接成功")
+        val error = lastError ?: ApiError(ApiError.Kind.NETWORK, 0, "DSH API 的 ${endpoints.size} 个端点都未连接成功")
         Log.warn("DSH API 端点切换耗尽：${error.message}")
         return ChatResult.Failure(error)
     }
@@ -216,7 +216,7 @@ class DshApiProvider : Provider, CredentialImportSupport, AccountActivitySupport
             if (response.status == 401 || response.status == 403) {
                 return Result.success(BalanceInfo(remain = -1.0))
             }
-            if (!response.ok) continue
+            if (!response.ok) return Result.success(BalanceInfo(-1.0, unit = "USD"))
             markOk(endpoint)
             val remain = runCatching {
                 val obj = JsonParser.parseString(response.body).asJsonObject

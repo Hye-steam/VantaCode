@@ -30,8 +30,7 @@ import java.io.File
 import javax.imageio.ImageIO
 
 object Main {
-    /** 与 Android 2.17 功能集对应；未来桌面 tag 前缀 vantagate-desktop-v。 */
-    const val VERSION = "2.17.0"
+    const val VERSION = "2.19.0"
 }
 
 /**
@@ -106,6 +105,15 @@ fun main() {
                 }
             }
             true
+        }
+
+        androidx.compose.runtime.LaunchedEffect(vm) {
+            val summary = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                engine.checkinBatch(automatic = true)
+            } ?: return@LaunchedEffect
+            vm.refreshAll()
+            vm.notify("自动签到：$summary")
+            runCatching { trayIcon?.displayMessage("VantaGate 自动签到", summary, TrayIcon.MessageType.INFO) }
         }
 
         Window(

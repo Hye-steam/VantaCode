@@ -16,6 +16,7 @@ kotlin {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     // 只用 JDK 自带 API（HttpServer + HttpURLConnection）与纯 Java 库，
     // 使 :core 既能本机 JVM 直接运行/测试，也能原样打进 Android 应用。
     implementation("com.google.code.gson:gson:2.11.0")

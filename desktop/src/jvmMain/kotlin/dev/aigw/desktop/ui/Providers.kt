@@ -47,7 +47,10 @@ fun ProvidersScreen(
         items(providerIds) { providerId ->
             val accounts = s.accounts.filter { it.providerId == providerId }
             val enabled = s.providerEnabled[providerId] == true
-            val balances = accounts.mapNotNull { it.balance }
+            val balanceSummary = accounts.filter { it.balance != null }.groupBy { it.balanceUnit }
+                .entries.joinToString("") { (unit, entries) ->
+                    " · $unit 合计 %.2f".format(entries.sumOf { it.balance ?: 0.0 })
+                }
             LoopCard(theme) {
                 Row(
                     modifier = Modifier.fillMaxWidth().clickable { onSelect(providerId) },
@@ -63,9 +66,7 @@ fun ProvidersScreen(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             "账号 ${accounts.count { it.enabled }}/${accounts.size} 启用" +
-                                if (balances.isNotEmpty()) {
-                                    " · ${accounts.firstOrNull { it.balance != null }?.balanceUnit ?: "积分"} 合计 %.2f".format(balances.sum())
-                                } else "",
+                                balanceSummary,
                             color = theme.ink2,
                             fontSize = 13.sp,
                         )
@@ -86,7 +87,7 @@ fun ProvidersScreen(
                     { GhostButton(theme, "详情") { onSelect(providerId) } },
                     { GhostButton(theme, "添加账号") { onAddAccount(providerId) } },
                     {
-                        if (accounts.isNotEmpty()) {
+                        if (accounts.isNotEmpty() && vm.engine.canCheckin(providerId)) {
                             GhostButton(theme, "签到全部") { vm.checkinAll(providerId) }
                         }
                     },
@@ -183,7 +184,7 @@ fun ProviderDetailScreen(
                 Row {
                     Column(Modifier.weight(1f)) {
                         Text(account.displayName, color = theme.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Text(if (account.balanceUnit == "USD") "USD 余额" else "积分余额", color = theme.ink2, fontSize = 12.sp)
+                        Text(if (account.balanceUnit == "积分") "积分余额" else "${account.balanceUnit} 余额", color = theme.ink2, fontSize = 12.sp)
                         Text(
                             "uid ${account.uid}" +
                                 (account.region?.let { " · 区域 $it" } ?: "") +
@@ -214,9 +215,18 @@ fun ProviderDetailScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 RowButtons(
-                    { GhostButton(theme, "签到") { vm.checkinAccount(providerId, account.uid) } },
+                    {
+                        if (vm.engine.canCheckin(providerId)) {
+                            GhostButton(theme, if (providerId == "raccoon") "核对领取状态" else "签到") {
+                                vm.checkinAccount(providerId, account.uid)
+                            }
+                        }
+                    },
                     { GhostButton(theme, "刷新余额") { vm.refreshAccountBalance(providerId, account.uid) } },
-                    { GhostButton(theme, "重新登录") { vm.reloginAll(providerId) } },
+                    {
+                        if (providerId == "mengma") GhostButton(theme, "网页登录") { vm.startMengMaLogin(account.uid) }
+                        else GhostButton(theme, "重新登录") { vm.reloginAll(providerId) }
+                    },
                     { DangerTextButton(theme, "删除") { confirmDelete = account.uid } },
                 )
                 if (confirmDelete == account.uid) {

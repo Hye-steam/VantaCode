@@ -182,6 +182,14 @@ class AccountPool(private val dataDir: File) {
                 val uid = f.name.removeSuffix(".json")
                 val account = gson.fromJson(f.readText(), ProviderAccount::class.java)
                 val state = readState(providerId, uid)
+                when (providerId) {
+                    "mengma" -> if (state.balanceUnit != "CNY") {
+                        state.balance = null
+                        state.lastBalanceAt = 0
+                        state.balanceUnit = "CNY"
+                    }
+                    "xingchi", "keyruo", "dshapi" -> state.balanceUnit = "USD"
+                }
                 entries["$providerId/$uid"] = Entry(account, state)
             } catch (e: Exception) {
                 Log.warn("跳过损坏的账号文件 ${f.path}: ${e.message}")

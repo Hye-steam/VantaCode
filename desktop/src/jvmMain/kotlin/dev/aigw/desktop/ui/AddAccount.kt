@@ -141,8 +141,16 @@ fun AddAccountScreen(
                         PrimaryButton(theme, "一键启用") { vm.addFreePoolAccount() }
                     }
                 }
-                // 这 6 家都是 API Key 直连，粘贴站点 key 即可
-                "xingchi", "jarvis", "keyruo", "openminds", "dshapi", "mengma" -> {
+                "mengma" -> {
+                    LoopCard(theme) {
+                        SectionTitle(theme, "MengMa AI")
+                        Text("API Key 用于生成图片。添加后，在账号详情中登录站点查询余额和签到。", color = theme.ink2, fontSize = 13.sp)
+                        GhostButton(theme, "注册 MengMa AI") { vm.registerMengMa() }
+                        Spacer(Modifier.height(8.dp))
+                        PasteCredential(vm, theme, "mengma", "粘贴 API Key")
+                    }
+                }
+                "xingchi", "jarvis", "keyruo", "openminds", "dshapi" -> {
                     LoopCard(theme) {
                         SectionTitle(theme, ProviderMeta.displayName(providerId))
                         PasteCredential(vm, theme, providerId, "粘贴 API Key")

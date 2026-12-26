@@ -14,17 +14,9 @@ import dev.aigw.provider.ProviderAccount
 import dev.aigw.provider.SseSink
 import dev.aigw.util.Http
 import dev.aigw.util.Log
+import dev.aigw.util.str
+import java.io.File
 
-/**
- * sub2api 系公益站的公共实现。
- *
- * 这类站点只开 `/v1/responses`，`/v1/chat/completions` 会回
- * chat_completions_disabled；客户端还有白名单，裸 UA 回 403 client_not_allowed。
- * 所以 chat() 先把 chat 请求体转成 Responses 形态（[ResponsesWire]），
- * 带 codex_cli_rs 的 UA + originator 打过去，再把回程 SSE 翻回 chat.completion 帧。
- *
- * 差异（有无余额接口、端点列表）由子类通过构造参数给出。
- */
 abstract class Sub2ApiProvider(
     override val id: String,
     override val displayName: String,
@@ -34,41 +26,46 @@ abstract class Sub2ApiProvider(
     private val forceStream: Boolean = true,
     /** 有 /v1/usage（balance / remaining，单位 USD）时为 true。 */
     private val hasUsage: Boolean = false,
+    budgetFile: File? = null,
 ) : Provider, CredentialImportSupport, AccountActivitySupport {
 
+    private val budgets = budgetFile?.let { TurnBudgets(it) }
+
+    internal fun verifyKey(account: ProviderAccount): Result<List<String>> = runCatching {
+        val key = apiKeyOf(account) ?: error("缺少 API Key")
+        val r = Http.get("$host/v1/models", authHeaders(key), 20_000)
+        if (id == OpenMindsProvider.ID && r.status == 403 && r.body.contains("INSUFFICIENT_BALANCE", true)) {
+            return@runCatching defaultModels
+        }
+        check(r.ok) { "$displayName 模型查询失败（HTTP ${r.status}）" }
+        relayModels(defaultModels) { r }
+    }
+
     override fun listModels(account: ProviderAccount): Result<List<String>> {
-        val key = apiKeyOf(account) ?: return Result.failure(Exception("缺少 API Key"))
-        val r = Http.get("$host/v1/models", authHeaders(key), timeoutMs = 20_000)
-        if (!r.ok) return Result.success(defaultModels)
-        val out = runCatching {
-            JsonParser.parseString(r.body).asJsonObject
-                .getAsJsonArray("data")
-                ?.mapNotNull { it.asJsonObject.get("id")?.takeIf { p -> p.isJsonPrimitive }?.asString }
-                ?.filter { it.isNotBlank() }
-                .orEmpty()
-        }.getOrDefault(emptyList())
-        return Result.success(out.ifEmpty { defaultModels })
+        if (apiKeyOf(account) == null) return Result.success(emptyList())
+        return verifyKey(account).recover { defaultModels }
     }
 
     override fun chat(account: ProviderAccount, request: ChatRequest, sink: SseSink?): ChatResult {
         val key = apiKeyOf(account) ?: return ChatResult.Failure(
             ApiError(ApiError.Kind.AUTH, 401, "缺少 $displayName 的 API Key"),
         )
-        val model = request.model.substringAfter('/', request.model).ifEmpty { defaultModels.first() }
+        val model = request.model.removePrefix("$id/").ifEmpty { defaultModels.first() }
         val payload = ResponsesWire.toResponsesBody(request.body, model, forceStream = forceStream)
         val headers = authHeaders(key) + mapOf("Accept" to "text/event-stream")
-
+        fun send() = Http.postStreamCollect("$host/v1/responses", headers, payload.toString())
         val r = try {
-            Http.postStreamCollect(
-                url = "$host/v1/responses",
-                headers = headers,
-                json = payload.toString(),
-                timeoutMs = 300_000,
-            )
+            budgets?.request(key, model, payload, ::send) ?: send()
         } catch (e: Exception) {
-            return ChatResult.Failure(ApiError(ApiError.Kind.NETWORK, 0, "连接失败：${e.message}"))
+            return ChatResult.Failure(Http.networkError(e))
         }
         if (!r.ok) {
+            if (id == OpenMindsProvider.ID && r.body.contains("INSUFFICIENT_BALANCE", true)) {
+                return ChatResult.Failure(ApiError(ApiError.Kind.CLIENT, 403, "余额不足，请到 OpenMinds 网页「每日领取」获取额度"))
+            }
+            if (r.status == 403 && r.body.contains("client_not_allowed", true)) {
+                return ChatResult.Failure(ApiError(ApiError.Kind.CLIENT, 403, "$displayName 未开放此客户端，请使用站点支持的客户端"))
+            }
             val kind = when {
                 r.status == 401 || r.status == 403 -> ApiError.Kind.AUTH
                 r.status in 400..499 -> ApiError.Kind.CLIENT
@@ -78,42 +75,7 @@ abstract class Sub2ApiProvider(
             return ChatResult.Failure(ApiError(kind, r.status, r.body.take(300)))
         }
 
-        val parsed = ResponsesWire.parseSse(r.body)
-        val responseId = parsed.responseId.ifEmpty {
-            "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24)
-        }
-        val created = parsed.created.takeIf { it > 0 } ?: System.currentTimeMillis() / 1000
-        if (parsed.content.isBlank() && parsed.reasoning.isBlank() && parsed.toolCalls.isEmpty()) {
-            return ChatResult.Failure(
-                ApiError(
-                    ApiError.Kind.UPSTREAM,
-                    502,
-                    "$displayName 没有返回内容" + if (parsed.error.isNotEmpty()) "：${parsed.error}" else "",
-                ),
-            )
-        }
-
-        if (request.stream && sink != null) {
-            val frames = ResponsesWire.toChunkFrames(parsed, model)
-            frames.forEach { sink.onData(it) }
-            sink.onData("[DONE]")
-            sink.onDone()
-            return ChatResult.Streamed(
-                events = frames.size,
-                inputTokens = parsed.usage.input,
-                outputTokens = parsed.usage.output,
-                cachedTokens = parsed.usage.cached,
-            )
-        }
-
-        // 非流式：上游只回了 SSE 文本，按解析结果拼聚合
-        val json = runCatching { JsonParser.parseString(r.body).asJsonObject }.getOrNull()
-        val agg = if (json != null && json.has("output")) {
-            ResponsesWire.completionFromResponse(json, model)
-        } else {
-            ResponsesWire.completionFromParsed(parsed, model)
-        }
-        return ChatResult.Aggregated(agg)
+        return parseCollected(r, request, model, sink)
     }
 
     override fun importCredentials(raw: String): ProviderAccount {
@@ -145,12 +107,12 @@ abstract class Sub2ApiProvider(
     override fun balance(account: ProviderAccount): Result<BalanceInfo> {
         if (!hasUsage) return Result.success(BalanceInfo(remain = -1.0))
         val key = apiKeyOf(account) ?: return Result.success(BalanceInfo(remain = -1.0))
-        val r = Http.get("$host/v1/usage", authHeaders(key), timeoutMs = 20_000)
+        val r = runCatching { Http.get("$host/v1/usage", authHeaders(key), timeoutMs = 20_000) }
+            .getOrElse { return Result.failure(it) }
         if (!r.ok) return Result.success(BalanceInfo(remain = -1.0))
         val remain = runCatching {
             val o = JsonParser.parseString(r.body).asJsonObject
-            (o.get("balance")?.takeIf { it.isJsonPrimitive }?.asDouble)
-                ?: (o.get("remaining")?.takeIf { it.isJsonPrimitive }?.asDouble)
+            (o.str("remaining").toDoubleOrNull() ?: o.str("balance").toDoubleOrNull())?.takeIf { it.isFinite() }
         }.getOrNull() ?: return Result.success(BalanceInfo(remain = -1.0))
         return Result.success(BalanceInfo(remain = remain, unit = "USD"))
     }
@@ -165,7 +127,36 @@ abstract class Sub2ApiProvider(
     private fun authHeaders(key: String): Map<String, String> = mapOf(
         "Authorization" to "Bearer $key",
         "Content-Type" to "application/json",
-        "User-Agent" to ResponsesWire.CLIENT_UA,
-        "originator" to ResponsesWire.CLIENT_ORIGINATOR,
+        "User-Agent" to "VantaGate",
+        "Accept" to "application/json",
     )
+
+    private fun parseCollected(r: Http.Result, request: ChatRequest, model: String, sink: SseSink?): ChatResult {
+        val parsed = ResponsesWire.parseSse(r.body)
+        if (parsed.error.isNotEmpty() || (parsed.content.isBlank() && parsed.reasoning.isBlank() && parsed.toolCalls.isEmpty())) {
+            return ChatResult.Failure(ApiError(ApiError.Kind.UPSTREAM, 502, parsed.error.ifBlank { "$displayName 没有返回内容" }))
+        }
+        if (request.stream && sink != null) {
+            val frames = ResponsesWire.toChunkFrames(parsed, model)
+            frames.forEach { sink.onData(it) }
+            sink.onData("[DONE]")
+            sink.onDone()
+            return ChatResult.Streamed(frames.size, parsed.usage.input, parsed.usage.output, parsed.usage.cached)
+        }
+        return ChatResult.Aggregated(ResponsesWire.completionFromParsed(parsed, model))
+    }
 }
+
+internal fun relayModels(defaults: List<String>, fetch: () -> Http.Result): List<String> = runCatching {
+    val result = fetch()
+    if (!result.ok) return defaults
+    val root = JsonParser.parseString(result.body)
+    val array = if (root.isJsonObject) root.asJsonObject.getAsJsonArray("data") else root.asJsonArray
+    array.mapNotNull { element ->
+        when {
+            element.isJsonObject -> element.asJsonObject.str("id")
+            element.isJsonPrimitive && element.asJsonPrimitive.isString -> element.asString
+            else -> null
+        }?.trim()?.takeIf { it.isNotEmpty() }
+    }.distinct().ifEmpty { defaults }
+}.getOrDefault(defaults)

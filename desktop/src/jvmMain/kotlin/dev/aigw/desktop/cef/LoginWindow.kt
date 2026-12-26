@@ -42,6 +42,7 @@ class LoginWindow(
     private val region: String = "cn",
     /** 设备授权的 state（MODE_DEVICE 时用）。 */
     private val deviceState: String = "",
+    private val accountUid: String = "",
     private val onAccount: (ProviderAccount) -> Unit,
     private val onDone: (String?) -> Unit,
 ) {
@@ -79,6 +80,22 @@ class LoginWindow(
             val close = JButton("关闭")
             close.addActionListener { finish(null) }
             val actions = JPanel(FlowLayout(FlowLayout.RIGHT))
+            if (providerId == "mengma") actions.add(JButton("完成登录").apply {
+                addActionListener {
+                    isEnabled = false
+                    Thread {
+                        runCatching {
+                            val raw = browser?.evalJson(dev.aigw.provider.relay.MengMaProvider.LOGIN_CONFIRM_JS, 5_000)
+                            val token = LoginHooks.parseJsString(raw).orEmpty()
+                            check(token.isNotBlank() && !finished) { "请先在 MengMa AI 站点完成登录" }
+                            engine.bindMengMaLogin(accountUid, token)
+                        }.onSuccess { finish(it) }.onFailure {
+                            setStatus(it.message ?: "登录失败")
+                            SwingUtilities.invokeLater { isEnabled = true }
+                        }
+                    }.apply { isDaemon = true }.start()
+                }
+            })
             actions.add(openExternal)
             actions.add(copyLink)
             actions.add(close)
@@ -108,7 +125,7 @@ class LoginWindow(
                         b.evalVoid(LoginHooks.BRIDGE_SHIM_JS)
                         b.evalVoid(DesktopWebMode.viewportFixJs)
                         when (mode) {
-                            LoginHooks.MODE_TOKEN -> b.evalVoid(LoginHooks.TOKEN_HOOK_JS)
+                            LoginHooks.MODE_TOKEN -> if (providerId != "mengma") b.evalVoid(LoginHooks.TOKEN_HOOK_JS)
                             LoginHooks.MODE_CALLBACK -> b.evalVoid(LoginHooks.CALLBACK_HOOK_JS)
                         }
                         // 扫码登录要把网页会话兑换进 CLI state（安卓 onPageFinished 同款，
@@ -164,7 +181,8 @@ class LoginWindow(
             })
             frame.isVisible = true
             setStatus("等待登录…")
-            startPolling(page)
+            if (providerId == "mengma") setStatus("请核对站点账号，点击完成登录绑定余额与签到")
+            else startPolling(page)
         }
     }
 

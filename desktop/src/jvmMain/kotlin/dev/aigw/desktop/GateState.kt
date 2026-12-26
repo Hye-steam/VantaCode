@@ -231,7 +231,7 @@ class GateViewModel(
         }
         val s = engine.settings
         val stats = engine.callLog.todayStats()
-        val balances = entries.filter { !it.state.enterprise }.mapNotNull { it.state.balance }
+        val balances = accounts.filter { !it.enterprise && it.balanceUnit == "积分" }.mapNotNull { it.balance }
         val proxy = engine.proxySettings
         state = state.copy(
             running = server.isRunning(),
@@ -385,16 +385,8 @@ class GateViewModel(
 
     fun checkinAll(providerId: String? = null) {
         scope.launch {
-            val targets = withContext(Dispatchers.IO) {
-                engine.pool.all().filter { providerId == null || it.account.providerId == providerId }
-            }
-            var ok = 0
-            var fail = 0
-            for (entry in targets) {
-                val r = withContext(Dispatchers.IO) { engine.checkin(entry.account) }
-                if (r.isSuccess) ok++ else fail++
-            }
-            notify("签到完成：成功 $ok，失败 $fail")
+            val summary = withContext(Dispatchers.IO) { engine.checkinBatch(providerId, progress = ::notify) }
+            notify(summary ?: "没有可签到的账号")
             refreshAll()
         }
     }
@@ -403,7 +395,7 @@ class GateViewModel(
         scope.launch {
             val account = withContext(Dispatchers.IO) { engine.pool.get(providerId, uid)?.account } ?: return@launch
             val result = withContext(Dispatchers.IO) { engine.refreshBalance(account) }
-            result.onSuccess { notify("余额：${it.remain}") }.onFailure { notify("刷新余额失败：${it.message}") }
+            result.onSuccess { notify(if (it.known) "余额：${it.remain} ${it.unit}" else "余额未知") }.onFailure { notify("刷新余额失败：${it.message}") }
             refreshAll()
         }
     }
@@ -773,8 +765,10 @@ class GateViewModel(
         mode: String,
         region: String = "cn",
         deviceState: String = "",
+        accountUid: String = "",
     ) {
         LoginWindow(
+            accountUid = accountUid,
             engine = engine,
             providerId = providerId,
             startUrl = url,
@@ -965,6 +959,15 @@ class GateViewModel(
                 }
             openLogin("chatglm", url, LoginHooks.MODE_TOKEN)
         }
+    }
+
+    fun startMengMaLogin(uid: String) {
+        openLogin("mengma", dev.aigw.provider.relay.MengMaProvider.LOGIN_URL, LoginHooks.MODE_TOKEN, accountUid = uid)
+    }
+
+    fun registerMengMa() {
+        runCatching { Desktop.getDesktop().browse(URI(dev.aigw.provider.relay.MengMaProvider.REGISTER_URL)) }
+            .onFailure { notify("打开注册页失败：${it.message}") }
     }
 
     fun startJimengLogin() {

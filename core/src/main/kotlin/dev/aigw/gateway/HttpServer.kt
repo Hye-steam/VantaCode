@@ -88,6 +88,8 @@ class GatewayHttpServer(private val engine: Engine) {
                     session.method == Method.POST && uri == "/v1/chat/completions" -> handleChat(session)
                     session.method == Method.POST &&
                         (uri == "/v1/images/generations" || uri == "/images/generations") -> handleImages(session)
+                    session.method == Method.POST &&
+                        (uri == "/v1/images/edits" || uri == "/images/edits") -> handleImageEdits(session)
                     session.method == Method.GET && uri == "/v1/models" -> {
                         val force = session.queryParameterString?.contains("force=1") == true
                         jsonResponse(Response.Status.OK, engine.listModels(force))
@@ -199,23 +201,26 @@ class GatewayHttpServer(private val engine: Engine) {
          * 中文会按表单 charset 解成 U+FFFD（上游收到乱码）；
          * 而 parseBody 之后 getInputStream() 已被消耗，也读不回原始字节。
          */
-        private fun readUtf8Body(session: IHTTPSession): String {
-            val len = session.headers["content-length"]?.trim()?.toIntOrNull() ?: 0
-            if (len <= 0) return ""
-            val buf = ByteArray(len)
-            var read = 0
-            try {
-                val ins = session.inputStream
-                while (read < len) {
-                    val n = ins.read(buf, read, len - read)
-                    if (n <= 0) break
-                    read += n
-                }
-            } catch (_: Exception) {
-                return ""
+        private fun readRequestBody(session: IHTTPSession, maxBytes: Int): ByteArray {
+            val len = session.headers["content-length"]?.trim()?.toLongOrNull()
+                ?: throw IllegalArgumentException("missing or invalid Content-Length")
+            require(len in 1..maxBytes.toLong()) { "request body exceeds $maxBytes bytes" }
+            val body = ByteArray(len.toInt())
+            var offset = 0
+            while (offset < body.size) {
+                val count = session.inputStream.read(body, offset, body.size - offset)
+                if (count < 0) throw IllegalArgumentException("incomplete request body")
+                offset += count
             }
-            return String(buf, 0, read, StandardCharsets.UTF_8)
+            return body
         }
+
+        private fun readUtf8Body(session: IHTTPSession): String =
+            try {
+                String(readRequestBody(session, 32 * 1024 * 1024), StandardCharsets.UTF_8)
+            } catch (_: Exception) {
+                ""
+            }
 
         private fun handleChat(session: IHTTPSession): Response {
             val bodyText = readUtf8Body(session)
@@ -314,8 +319,7 @@ class GatewayHttpServer(private val engine: Engine) {
         /**
          * 图片生成（OpenAI 兼容）。
          *
-         * 目前只有 OVHcloud 的 SDXL 支持这条路，匿名 2 次/分钟。
-         * 它返回 b64_json，这里原样透传，客户端自己解码。
+         * 显式 MengMa 模型走原生图片接口；默认路由保留 OVHcloud SDXL。
          */
         private fun handleImages(session: IHTTPSession): Response {
             val bodyText = readUtf8Body(session)
@@ -325,6 +329,25 @@ class GatewayHttpServer(private val engine: Engine) {
             val prompt = body.get("prompt")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
             if (prompt.isBlank()) {
                 return jsonResponse(Response.Status.BAD_REQUEST, errorJson("invalid_request", "prompt is required"))
+            }
+            val model = body.get("model")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            if (model in dev.aigw.provider.relay.MengMaProvider.DEFAULT_MODELS) {
+                return jsonResponse(Response.Status.BAD_REQUEST, errorJson("invalid_request", "MengMa models require the mengma/ prefix"))
+            }
+            if (model.startsWith("mengma/")) {
+                val rawModel = model.removePrefix("mengma/")
+                if (rawModel.isBlank()) {
+                    return jsonResponse(Response.Status.BAD_REQUEST, errorJson("invalid_request", "MengMa model is required"))
+                }
+                body.addProperty("model", rawModel)
+                val result = engine.generateMengMaImages(body)
+                if (!result.ok) {
+                    val error = runCatching { JsonParser.parseString(result.body).asJsonObject }.getOrNull()
+                    return jsonResponse(statusOf(result.status), error ?: errorJson("upstream_error", result.body.take(300)))
+                }
+                val json = runCatching { JsonParser.parseString(result.body).asJsonObject }.getOrNull()
+                    ?: return jsonResponse(statusOf(502), errorJson("upstream_error", "MengMa AI 返回非 JSON"))
+                return jsonResponse(Response.Status.OK, json)
             }
             val size = body.get("size")?.takeIf { it.isJsonPrimitive }?.asString ?: "1024x1024"
             val n = body.get("n")?.takeIf { it.isJsonPrimitive }?.asInt ?: 1
@@ -357,6 +380,32 @@ class GatewayHttpServer(private val engine: Engine) {
             return jsonResponse(Response.Status.OK, parsed)
         }
 
+        private fun handleImageEdits(session: IHTTPSession): Response {
+            val contentType = session.headers["content-type"].orEmpty()
+            val boundary = ImageEdit.boundary(contentType)
+            if (boundary == null) {
+                return jsonResponse(Response.Status.BAD_REQUEST, errorJson("invalid_request", "images/edits requires multipart/form-data with boundary"))
+            }
+            val bytes = try {
+                readRequestBody(session, 64 * 1024 * 1024)
+            } catch (e: IllegalArgumentException) {
+                val status = if (e.message?.contains("exceeds") == true) statusOf(413) else Response.Status.BAD_REQUEST
+                return jsonResponse(status, errorJson("invalid_request", e.message ?: "invalid request body"))
+            }
+            val upstream = ImageEdit.prepare(boundary, bytes)
+            if (upstream == null) {
+                return jsonResponse(Response.Status.BAD_REQUEST, errorJson("invalid_request", "images/edits 需要 image 文件和带 mengma/ 前缀的模型名"))
+            }
+            val result = engine.editMengMaImages(contentType, upstream)
+            if (!result.ok) {
+                val error = runCatching { JsonParser.parseString(result.body).asJsonObject }.getOrNull()
+                return jsonResponse(statusOf(result.status), error ?: errorJson("upstream_error", result.body.take(300)))
+            }
+            val json = runCatching { JsonParser.parseString(result.body).asJsonObject }.getOrNull()
+                ?: return jsonResponse(statusOf(502), errorJson("upstream_error", "MengMa AI returned non-JSON"))
+            return jsonResponse(Response.Status.OK, json)
+        }
+
         private fun handleCredits(): Response {
             val arr = JsonArray()
             engine.pool.all().forEach { e ->
@@ -366,6 +415,7 @@ class GatewayHttpServer(private val engine: Engine) {
                     addProperty("display_name", e.account.displayName)
                     addProperty("enabled", e.state.enabled)
                     addProperty("balance", e.state.balance)
+                    addProperty("balance_unit", engine.accountBalanceUnit(e.account))
                     addProperty("disabled_reason", e.state.disabledReason)
                 })
             }
@@ -383,13 +433,20 @@ class GatewayHttpServer(private val engine: Engine) {
             return false
         }
 
-        private fun statusOf(code: Int): Response.IStatus = when (code) {
-            400 -> Response.Status.BAD_REQUEST
-            401 -> Response.Status.UNAUTHORIZED
-            403 -> Response.Status.FORBIDDEN
-            404 -> Response.Status.NOT_FOUND
-            500, 502, 503 -> Response.Status.INTERNAL_ERROR
-            else -> Response.Status.OK
+        private fun statusOf(code: Int): Response.IStatus {
+            val status = if (code in 400..599) code else 502
+            return Response.Status.lookup(status) ?: object : Response.IStatus {
+                override fun getRequestStatus(): Int = status
+
+                override fun getDescription(): String = "$status " + when (status) {
+                    422 -> "Unprocessable Entity"
+                    429 -> "Too Many Requests"
+                    502 -> "Bad Gateway"
+                    503 -> "Service Unavailable"
+                    504 -> "Gateway Timeout"
+                    else -> if (status < 500) "Client Error" else "Server Error"
+                }
+            }
         }
 
         private fun jsonResponse(status: Response.IStatus, json: JsonObject): Response =

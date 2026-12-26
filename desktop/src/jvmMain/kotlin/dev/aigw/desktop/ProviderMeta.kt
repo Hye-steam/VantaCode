@@ -59,8 +59,9 @@ object ProviderMeta {
         "raccoon" -> listOf("网页登录")
         "custom" -> listOf("添加自定义账号")
         "freepool" -> listOf("一键启用，无需登录")
-        "xingchi", "jarvis", "keyruo", "openminds", "dshapi", "mengma" ->
+        "xingchi", "jarvis", "keyruo", "openminds", "dshapi" ->
             listOf("粘贴 API Key")
+        "mengma" -> listOf("粘贴 API Key", "账号详情中网页登录")
         else -> listOf("JSON 导入")
     }
 }

@@ -12,6 +12,10 @@ import dev.aigw.util.longOrNull
 import dev.aigw.util.newCompletionId
 import dev.aigw.util.objOrNull
 import dev.aigw.util.stringOrNull
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
 
 /**
  * 商汤「小浣熊」（xiaohuanxiong.com）协议层。
@@ -20,7 +24,7 @@ import dev.aigw.util.stringOrNull
  * （外层是 `{"status":{…},"data":{…}}`），且上游**拒绝非流式**——请求必须
  * `stream:true`，非流式由网关自己聚合。
  */
-internal object RaccoonProtocol {
+object RaccoonProtocol {
 
     const val HOST = "https://xiaohuanxiong.com"
     const val APP_NAME = "Raccoon"
@@ -33,6 +37,7 @@ internal object RaccoonProtocol {
     const val PATH_CHAT_V1 = "/api/web/llm/v1/chat/completions"
     const val PATH_MODELS = "/api/web/llm/v2/model_catalog"
     const val PATH_BALANCE = "/api/web/points/v1/balance"
+    const val PATH_BILLS_V2 = "/api/web/points/v2/bills"
     const val PATH_BILLS = "/api/web/points/v1/bills"
     const val PATH_SETTING_INFO = "/api/web/office/v3/setting_info"
 
@@ -49,7 +54,7 @@ internal object RaccoonProtocol {
     const val CONNECT_TIMEOUT_MS = 30_000
     const val READ_TIMEOUT_MS = 300_000
 
-    const val POINTS_BILLS_LIMIT = 20
+    val BEIJING: ZoneId = ZoneId.of("Asia/Shanghai")
 
     private val BALANCE_POINT_KEYS =
         listOf("available_points", "availablePoints", "points", "balance", "credits")
@@ -243,6 +248,29 @@ internal object RaccoonProtocol {
         return candidates.maxByOrNull { it.size() }
     }
 
-    fun balancePoints(data: JsonObject): Long? =
-        BALANCE_POINT_KEYS.firstNotNullOfOrNull { data.longOrNull(it) }
+    fun balancePoints(data: JsonObject): Double? =
+        BALANCE_POINT_KEYS.firstNotNullOfOrNull { data.stringOrNull(it)?.toDoubleOrNull()?.takeIf(Double::isFinite) }
+
+    fun grantedPoints(rows: JsonArray, today: LocalDate): Long {
+        var total = 0L
+        for (element in rows) {
+            val row = element as? JsonObject ?: continue
+            val points = row.stringOrNull("points")?.toLongOrNull() ?: continue
+            if (points <= 0) continue
+            val type = row.stringOrNull("biz_type")
+            if (!type.isNullOrBlank() && type != "daily_grant" && type != "reward_grant") continue
+            val created = row.stringOrNull("created_at") ?: continue
+            if (beijingDay(created) == today) total += points
+        }
+        return total
+    }
+
+    private fun beijingDay(created: String): LocalDate? {
+        val text = created.trim().replace(' ', 'T')
+        // 有偏移量的时间先换算到北京；无偏移量的旧账单给的是本地时间。
+        return runCatching { OffsetDateTime.parse(text).atZoneSameInstant(BEIJING).toLocalDate() }
+            .recoverCatching { LocalDateTime.parse(text).toLocalDate() }
+            .recoverCatching { LocalDate.parse(text) }
+            .getOrNull()
+    }
 }
