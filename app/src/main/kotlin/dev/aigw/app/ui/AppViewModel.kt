@@ -405,6 +405,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
 
             }
+        val points = rows.filter { it.balanceUnit == "积分" }.mapNotNull { it.balance }
+            .filter { it < UNLIMITED_CREDITS }
         return Snapshot(
             running = gateway.server.isRunning(),
             startedAt = gateway.server.startedAt,
@@ -413,11 +415,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // 免费池是免登录通道，内部没有真实账号，不计入账号统计
             accountEnabled = rows.count { it.enabled && it.providerId != "freepool" },
             accountTotal = rows.count { it.providerId != "freepool" },
-            totalCredits = rows.mapNotNull { it.balance }
-                .filter { it < UNLIMITED_CREDITS }
-                .sum(),
-            creditsKnown = rows.mapNotNull { it.balance }
-                .count { it < UNLIMITED_CREDITS },
+            totalCredits = points.sum(),
+            creditsKnown = points.size,
             todayRequests = stats.total,
             todaySuccess = stats.success,
             todayFail = stats.fail,
@@ -769,6 +768,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         }.onFailure { notify("打开 muse.ai 登录页失败：${it.message}") }
+    }
+
+    fun startMengMaLogin(uid: String) {
+        val ctx = getApplication<Application>()
+        runCatching {
+            ctx.startActivity(Intent(ctx, WebLoginActivity::class.java)
+                .putExtra(WebLoginActivity.EXTRA_URL, dev.aigw.provider.relay.MengMaProvider.LOGIN_URL)
+                .putExtra(WebLoginActivity.EXTRA_PROVIDER, "mengma")
+                .putExtra(WebLoginActivity.EXTRA_ACCOUNT_UID, uid)
+                .putExtra(WebLoginActivity.EXTRA_MODE, WebLoginActivity.MODE_TOKEN)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { notify("打开登录页失败：${it.message}") }
     }
 
     fun startChatglmLogin() {
@@ -1283,44 +1294,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 签到：对指定供应商（不传则全部支持的供应商）的启用账号逐个签到。 */
+    fun canCheckin(providerId: String) = engine.canCheckin(providerId)
+
+    private var checkinJob: Job? = null
+
     fun checkinAll(providerId: String? = null) {
-        val accounts = if (providerId == null) {
-            engine.activityProviderIds().flatMap { engine.pool.enabled(it) }
-        } else {
-            engine.pool.enabled(providerId)
-        }
-        val label = providerId?.let { providerLabel(it) } ?: "全部供应商"
-        if (accounts.isEmpty()) {
-            state = state.copy(message = "没有可签到的 $label 账号")
-            return
-        }
-        state = state.copy(message = "正在签到…")
-        viewModelScope.launch {
-            val counts = withContext(Dispatchers.IO) {
-                var done = 0
-                var skipped = 0
-                var failed = 0
-                var firstError: String? = null
-                for (entry in accounts) {
-                    engine.checkin(entry.account).fold(
-                        onSuccess = { if (it is CheckinResult.Done) done++ else skipped++ },
-                        onFailure = {
-                            failed++
-                            if (firstError == null) firstError = it.message
-                        },
-                    )
-                }
-                Triple(done, skipped, failed) to firstError
+        if (checkinJob?.isActive == true) return
+        checkinJob = viewModelScope.launch {
+            notify("正在签到…")
+            val summary = withContext(Dispatchers.IO) {
+                engine.checkinBatch(providerId) { message -> viewModelScope.launch { notify(message) } }
             }
             refreshAll()
-            val (done, skipped, failed) = counts.first
-            state = state.copy(
-                message = when {
-                    failed == 0 && skipped == 0 -> "签到完成：$done 个账号"
-                    failed == 0 -> "签到完成：$done 个成功，$skipped 个跳过（不支持签到）"
-                    else -> "签到：成功 $done，跳过 $skipped，失败 $failed（${counts.second}）"
-                },
-            )
+            notify(summary ?: "没有可签到的账号")
         }
     }
 
@@ -1481,7 +1467,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                                 reason.contains("timeout", true) ||
                                 reason.contains("refused", true) ||
                                 reason.contains("unreachable", true)
-                            if (!unreachable) {
+                            val relay = entry.account.providerId in setOf("xingchi", "jarvis", "keyruo", "openminds", "dshapi", "mengma")
+                            if (relay && !reason.contains("HTTP 401")) {
+                                engine.pool.setLastError(entry.account.providerId, entry.account.uid, reason)
+                            } else if (!unreachable) {
                                 engine.pool.setDisabled(
                                     entry.account.providerId, entry.account.uid, reason,
                                 )
@@ -1822,13 +1811,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * 的 URI，系统找不到 Handler；这里统一补全协议头后再跳转。
      */
     fun openUpdateUrl(url: String) {
+        openExternalUrl(url)
+        consumeUpdate()
+    }
+
+    fun openExternalUrl(url: String) {
         val ctx = getApplication<Application>()
         val normalized = normalizeUrl(url)
         val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(normalized))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { ctx.startActivity(intent) }
             .onFailure { notify("没有可打开该链接的应用") }
-        consumeUpdate()
     }
 
     /** 补全后台可能省略的协议头；空串时退化为 about:blank。 */

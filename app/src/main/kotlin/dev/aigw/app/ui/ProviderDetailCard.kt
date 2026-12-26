@@ -120,7 +120,7 @@ internal fun SwipeableAccountCard(
     }
 
     val title = when (kind) {
-        DetailKind.Relay -> account.name
+        DetailKind.MengMa, DetailKind.Relay -> account.name
         DetailKind.DeepSeek -> account.name.takeIf { it.isNotBlank() && it != "DeepSeek" } ?: account.uid
         DetailKind.Chatglm -> account.name.takeIf { it.isNotBlank() } ?: account.uid
         DetailKind.Raccoon -> account.name.takeIf { it.isNotBlank() } ?: account.uid
@@ -150,6 +150,7 @@ internal fun SwipeableAccountCard(
         DetailKind.Raccoon -> "商汤 · 小浣熊"
         DetailKind.Mimo -> "小米 AI Studio"
         DetailKind.Jimeng -> "即梦 · 图片生成"
+        DetailKind.MengMa -> "MengMa AI · 图片生成"
         DetailKind.Chatgpt -> "Codex 后端 · 文字推理"
         DetailKind.Muse -> "网页会话 · 生图与生视频"
         else -> buildString {
@@ -268,7 +269,7 @@ internal fun SwipeableAccountCard(
             Box(Modifier.fillMaxWidth().height(1.dp).background(LoopColors.line))
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (account.balanceUnit == "USD") "余额 " else "积分 ", fontSize = 12.sp, color = LoopColors.muted)
+                Text(if (account.balanceUnit == "积分") "积分 " else "余额 ", fontSize = 12.sp, color = LoopColors.muted)
                 Text(balanceText(account), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = LoopColors.text)
                 if (account.checkedInToday) {
                     Spacer(Modifier.width(6.dp))
@@ -309,6 +310,19 @@ internal fun SwipeableAccountCard(
                         }
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                 )
+            }
+            if (kind == DetailKind.MengMa || kind == DetailKind.Jimeng || kind == DetailKind.Raccoon) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (kind == DetailKind.MengMa) {
+                        Text("网页登录", color = LoopColors.brand, fontSize = 13.sp,
+                            modifier = Modifier.clickable { vm.startMengMaLogin(account.uid) }.padding(vertical = 10.dp))
+                    }
+                    Text(if (kind == DetailKind.Raccoon) "核对领取状态" else "签到", color = LoopColors.brand, fontSize = 13.sp,
+                        modifier = Modifier.clickable { vm.checkinAccount(account.providerId, account.uid) }.padding(vertical = 10.dp))
+                    Text("刷新余额", color = LoopColors.brand, fontSize = 13.sp,
+                        modifier = Modifier.clickable { vm.refreshAccountBalance(account.providerId, account.uid) }.padding(vertical = 10.dp))
+                }
+                account.lastError?.let { Text(it, fontSize = 12.sp, color = LoopColors.danger) }
             }
         }
     }

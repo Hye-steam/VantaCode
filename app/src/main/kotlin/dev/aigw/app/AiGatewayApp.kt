@@ -67,7 +67,7 @@ class AiGatewayApp : Application() {
         dev.aigw.app.ui.PetOverlay(this) {
             // 免费池是免登录通道，没有真实账号，和仪表盘口径保持一致
             val real = engine.pool.all().filter { it.account.providerId != "freepool" }
-            val balances = real.map { it.state.balance }.filterNotNull()
+            val balances = real.filter { it.state.balanceUnit == "积分" && !it.state.enterprise }.mapNotNull { it.state.balance }
             val total = balances.sum()
             val shown = if (balances.isEmpty()) "—" else {
                 if (total >= 1000) String.format("%.1fK", total / 1000) else total.toLong().toString()
@@ -112,6 +112,17 @@ class AiGatewayApp : Application() {
         // App 启动即静默上报一次（不阻塞首帧，失败静默），保证后台能先看到设备
         Thread {
             runCatching { engine.syncRemote(appVersion) }
+        }.apply { isDaemon = true }.start()
+        Thread {
+            val summary = engine.checkinBatch(automatic = true) ?: return@Thread
+            engine.eventLog.info("自动签到", summary)
+            runCatching {
+                val notice = android.app.Notification.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_stat_gateway)
+                    .setContentTitle("VantaGate 自动签到")
+                    .setContentText(summary).setAutoCancel(true).build()
+                getSystemService(NotificationManager::class.java)?.notify(1002, notice)
+            }
         }.apply { isDaemon = true }.start()
         // 桌宠默认开启：等首帧稳定后再挂，避免和界面初始化抢主线程
         runCatching {

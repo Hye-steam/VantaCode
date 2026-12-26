@@ -326,10 +326,17 @@ internal fun AddAccountSheet(
                     OpButton("刷新余额", Icons.Outlined.Refresh) { vm.refreshCredits(kind.providerId) }
                 }
                 DetailKind.Xingchi, DetailKind.Jarvis, DetailKind.KeyRuo,
-                DetailKind.OpenMinds, DetailKind.DshApi, DetailKind.MengMa -> {
-                    // 这 6 家都是 API Key 直连：粘贴站点 key 即可
+                DetailKind.OpenMinds, DetailKind.DshApi -> {
                     OpButton("粘贴 API Key", Icons.Outlined.Code, primary = true) {
                         onImport()
+                    }
+                    OpButton("刷新余额", Icons.Outlined.Refresh) { vm.refreshCredits(kind.providerId) }
+                }
+                DetailKind.MengMa -> {
+                    Text("先添加 API Key，再在对应账号卡片上登录站点查询余额和签到。", fontSize = 13.sp, color = LoopColors.muted)
+                    OpButton("粘贴 API Key", Icons.Outlined.Code, primary = true) { onImport() }
+                    OpButton("注册 MengMa AI", Icons.Outlined.Public) {
+                        vm.openExternalUrl(dev.aigw.provider.relay.MengMaProvider.REGISTER_URL)
                     }
                     OpButton("刷新余额", Icons.Outlined.Refresh) { vm.refreshCredits(kind.providerId) }
                 }

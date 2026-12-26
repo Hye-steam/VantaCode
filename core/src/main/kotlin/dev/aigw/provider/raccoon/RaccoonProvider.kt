@@ -31,6 +31,7 @@ import dev.aigw.util.newCompletionId
 import dev.aigw.util.objOrNull
 import dev.aigw.util.stringOrNull
 import java.net.URLEncoder
+import java.time.LocalDate
 
 /**
  * 商汤「小浣熊」（xiaohuanxiong.com）插件账号通道。
@@ -419,84 +420,23 @@ class RaccoonProvider(
 
     // ------------------------------------------------------------------ 余额 / 签到
 
-    override fun balance(account: ProviderAccount): Result<BalanceInfo> = runCatching {
-        val credential = credentialOf(account)
-        val r = Http.get(
-            "${RaccoonProtocol.HOST}${RaccoonProtocol.PATH_BALANCE}",
-            jsonHeaders(credential),
-            RaccoonProtocol.CONNECT_TIMEOUT_MS,
-        )
-        if (!r.ok) throw IllegalStateException("上游 HTTP ${r.status}")
-        val data = RaccoonProtocol.envelopeData(r.body)
-            ?: throw IllegalStateException("响应缺少 data")
-        // 字段缺失与「真的是 0 积分」必须区分：缺失时返回未知，不能显示成 0
-        val points = RaccoonProtocol.balancePoints(data)
-            ?: return@runCatching BalanceInfo(remain = -1.0)
-        BalanceInfo(remain = points.toDouble())
-    }
-
-    /**
-     * 领取今日积分（签到）。
-     *
-     * 流程（对照 Buddy2api 的 quota.py）：
-     * 1. 先拉今天的积分流水，算今日已到账多少；
-     * 2. GET `/api/web/office/v3/setting_info` —— 它会触发上游每日发放；
-     * 3. 再拉一次流水对比：变多就是本次领到，没变但有入账就是今日已领。
-     */
-    override fun checkin(account: ProviderAccount): Result<CheckinResult> = runCatching {
-        val credential = credentialOf(account)
-        val before = todayGrantedPoints(credential)
-        val r = Http.get(
-            "${RaccoonProtocol.HOST}${RaccoonProtocol.PATH_SETTING_INFO}",
-            jsonHeaders(credential) + desktopHeaders(),
-            RaccoonProtocol.CONNECT_TIMEOUT_MS,
-        )
-        val payload = runCatching { JsonParser.parseString(r.body).asJsonObject }.getOrNull()
-        val code = payload?.get("code")?.takeIf { it.isJsonPrimitive }?.asLong
-        if (!r.ok || (code != null && code != 0L)) {
-            throw IllegalStateException(
-                RaccoonProtocol.extractMessage(r.body).ifEmpty { "每日发放失败（HTTP ${r.status}）" },
+    private fun points(account: ProviderAccount): RaccoonPoints {
+        val headers = jsonHeaders(credentialOf(account))
+        return RaccoonPoints { path ->
+            Http.get(
+                RaccoonProtocol.HOST + path,
+                if (path == RaccoonProtocol.PATH_SETTING_INFO) headers + desktopHeaders() else headers,
+                RaccoonProtocol.CONNECT_TIMEOUT_MS,
             )
         }
-        val after = todayGrantedPoints(credential)
-        val data = payload?.objOrNull("data")
-        val triggered = data?.boolOrNull("point_grant_popups") == true ||
-            data?.boolOrNull("point_grant_toast") == true
-        when {
-            after > before -> CheckinResult.Done("签到成功，+${after - before} 积分")
-            after > 0 -> CheckinResult.Done("今日已领取（今日共 +$after 积分）")
-            triggered -> CheckinResult.Done("已触发每日发放")
-            else -> CheckinResult.Done("今日积分由服务端自动发放，暂无新入账")
-        }
     }
 
-    /** 今日已到账的正积分合计（按积分流水的 created_at 判日）。 */
-    private fun todayGrantedPoints(credential: RaccoonProtocol.Credential): Long {
-        val r = Http.get(
-            "${RaccoonProtocol.HOST}${RaccoonProtocol.PATH_BILLS}?paging.limit=20&paging.offset=0",
-            jsonHeaders(credential),
-            RaccoonProtocol.CONNECT_TIMEOUT_MS,
-        )
-        if (!r.ok) return 0L
-        val data = RaccoonProtocol.envelopeData(r.body) ?: return 0L
-        val rows = data.arrayOrNull("items") ?: data.arrayOrNull("bills") ?: data.arrayOrNull("list")
-            ?: return 0L
-        val today = java.time.LocalDate.now()
-        var total = 0L
-        for (element in rows) {
-            val row = element as? JsonObject ?: continue
-            val points = row.get("points")?.takeIf { it.isJsonPrimitive }?.asLong ?: continue
-            if (points <= 0) continue
-            val created = row.get("created_at")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
-            if (created.isEmpty()) continue
-            val day = runCatching {
-                java.time.OffsetDateTime.parse(created).toLocalDate()
-            }.recoverCatching {
-                java.time.LocalDateTime.parse(created.replace(' ', 'T')).toLocalDate()
-            }.getOrNull() ?: continue
-            if (day == today) total += points
-        }
-        return total
+    override fun balance(account: ProviderAccount): Result<BalanceInfo> = runCatching {
+        BalanceInfo(remain = points(account).balance() ?: -1.0)
+    }
+
+    override fun checkin(account: ProviderAccount): Result<CheckinResult> = runCatching {
+        points(account).checkin().getOrThrow()
     }
 
     // ------------------------------------------------------------------ 续期
@@ -588,5 +528,78 @@ class RaccoonProvider(
 
         /** 兜底解析与错误日志只保留这么长的原始响应。 */
         private const val MAX_RAW_SNIFF = 64 * 1024
+    }
+}
+
+class RaccoonPoints(private val get: (String) -> Http.Result) {
+    private fun data(path: String): JsonObject {
+        val response = get(path)
+        if (response.status == 401 || response.status == 403) error("小浣熊登录已过期，请重新登录")
+        check(response.ok) { "读取小浣熊积分失败（HTTP ${response.status}）" }
+        val root = JsonParser.parseString(response.body).asJsonObject
+        val status = root.objOrNull("status")
+        if ((root.has("code") && root.stringOrNull("code") != "0") ||
+            (status != null && status.has("code") && status.stringOrNull("code") != "0")
+        ) {
+            error(RaccoonProtocol.extractMessage(response.body).ifBlank { "读取小浣熊积分失败" })
+        }
+        return RaccoonProtocol.unwrapData(root)
+    }
+
+    fun balance(): Double? =
+        runCatching { RaccoonProtocol.balancePoints(data(RaccoonProtocol.PATH_BALANCE)) }.getOrNull()
+            ?: runCatching { RaccoonProtocol.balancePoints(data(RaccoonProtocol.PATH_SETTING_INFO)) }.getOrNull()
+
+    private fun granted(today: LocalDate): Long? {
+        var cursor = ""
+        var fetchedV2 = false
+        val seen = mutableSetOf<String>()
+        var total = 0L
+        for (page in 1..3) {
+            val query = "?type=income&paging.limit=100" +
+                if (cursor.isEmpty()) "" else "&cursor=" + URLEncoder.encode(cursor, "UTF-8")
+            val data = runCatching { data(RaccoonProtocol.PATH_BILLS_V2 + query) }.getOrNull() ?: break
+            val rows = data.arrayOrNull("items") ?: break
+            fetchedV2 = true
+            total += RaccoonProtocol.grantedPoints(rows, today)
+            cursor = data.stringOrNull("next_cursor") ?: data.objOrNull("paging")?.stringOrNull("next_cursor").orEmpty()
+            if (rows.size() == 0 || cursor.isBlank() || !seen.add(cursor) || page == 3) return total
+        }
+        if (fetchedV2) return total
+        val legacy = runCatching {
+            data(RaccoonProtocol.PATH_BILLS + "?type=income&paging.limit=200&paging.offset=0")
+        }.getOrNull() ?: return null
+        val rows = legacy.arrayOrNull("items") ?: legacy.arrayOrNull("bills") ?: legacy.arrayOrNull("list")
+            ?: return null
+        return RaccoonProtocol.grantedPoints(rows, today)
+    }
+
+    fun checkin(today: LocalDate = LocalDate.now(RaccoonProtocol.BEIJING)): Result<CheckinResult> {
+        val before = granted(today)
+        val settings = data(RaccoonProtocol.PATH_SETTING_INFO)
+        val claim = settings.objOrNull("daily_point_claim")
+        val status = claim?.takeIf { it.boolOrNull("enabled") == true }?.stringOrNull("status")
+        val after = if (status == "claimed") before else granted(today)
+        val total = after ?: before
+        if (status == "claimable") {
+            return Result.failure(IllegalStateException(
+                "今日积分待领取：请到小浣熊客户端「资源用量 › 积分明细」点「每日积分领取」",
+            ))
+        }
+        if (status == "claimed" || (total != null && total > 0)) {
+            val message = when {
+                before != null && after != null && after > before -> "已到账 +${after - before} 积分"
+                total != null && total > 0 -> "今日已领取（今日共 +$total 积分）"
+                else -> "今日已领取"
+            }
+            return Result.success(CheckinResult.Done(message))
+        }
+        val reason = when {
+            total == null -> "今日账单读取失败，未确认到账"
+            settings.boolOrNull("point_grant_popups") == true || settings.boolOrNull("point_grant_toast") == true ->
+                "已触发每日发放，积分尚未到账"
+            else -> "今日积分尚未到账"
+        }
+        return Result.failure(IllegalStateException("$reason：请到小浣熊客户端「资源用量 › 积分明细」点「每日积分领取」"))
     }
 }

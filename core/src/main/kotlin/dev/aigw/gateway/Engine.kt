@@ -121,9 +121,9 @@ class Engine(val dataDir: File) {
         JimengProvider(),
         ChatGptProvider(),
         MuseProvider(transport = { museWebTransport }),
-        XingchiProvider(),
+        XingchiProvider(dataDir),
         JarvisProvider(),
-        KeyRuoProvider(),
+        KeyRuoProvider(dataDir),
         OpenMindsProvider(),
         DshApiProvider(),
         MengMaProvider(),
@@ -366,6 +366,15 @@ class Engine(val dataDir: File) {
             if (!modelAvailable(FreePoolProvider.ID, actual)) return routes
             pool.available(FreePoolProvider.ID).forEach { e ->
                 routes.add(Route(e.account, actual, "freepool:${e.account.uid}"))
+            }
+            return routes
+        }
+        if (prefix in setOf(XingchiProvider.ID, JarvisProvider.ID, KeyRuoProvider.ID, OpenMindsProvider.ID,
+                DshApiProvider.ID, MengMaProvider.ID)) {
+            if (!isProviderEnabled(prefix) || model.substring(slash + 1).isBlank()) return routes
+            for (entry in pool.available(prefix)) {
+                if (entry.account.apiKey.isBlank() && (entry.account.secret.isBlank() || entry.account.secret.startsWith("{"))) continue
+                routes.add(Route(entry.account, actual, "$prefix:${entry.account.uid}"))
             }
             return routes
         }
@@ -687,6 +696,16 @@ class Engine(val dataDir: File) {
         return account
     }
 
+    fun bindMengMaLogin(uid: String, token: String): ProviderAccount {
+        val original = pool.get(MengMaProvider.ID, uid)?.account ?: error("请先添加 MengMa API Key")
+        val (merged, balance) = mengMa.bindLogin(original, token)
+        check(pool.get(MengMaProvider.ID, uid)?.account == original) { "账号已变更，请重新登录" }
+        pool.updateAccount(merged)
+        pool.updateBalance(MengMaProvider.ID, uid, balance)
+        pool.setLastError(MengMaProvider.ID, uid, null)
+        return merged
+    }
+
     // ---------- 设备授权登录 ----------
 
     /**
@@ -762,6 +781,9 @@ class Engine(val dataDir: File) {
         } catch (e: Exception) {
             eventLog.error("登录", "凭证导入失败：${e.message}")
             throw e
+        }
+        if (providerId == MengMaProvider.ID) {
+            pool.accounts(providerId).firstOrNull { it.account.apiKey == account.apiKey }?.let { return it.account }
         }
         pool.add(account)
         eventLog.success("登录", "凭证导入成功：${account.displayName}")
@@ -950,6 +972,10 @@ class Engine(val dataDir: File) {
      * 只能实际发一次请求才能确认，所以做成显式探测而不是每次拉列表都跑。
      */
     fun probeModel(model: String): ProbeResult {
+        val actual = RequestRewriter.resolveAlias(model, settings)
+        if (actual.startsWith("mengma/") || actual in MengMaProvider.DEFAULT_MODELS) {
+            return ProbeResult(model, false, "已跳过按张计费的图片模型，请手动生成验证")
+        }
         val body = JsonObject().apply {
             addProperty("model", model)
             addProperty("max_completion_tokens", 24)
@@ -1157,7 +1183,7 @@ class Engine(val dataDir: File) {
                             breakerOf(route.account.providerId).recordFailure()
                         }
                         // 模型维度错误：换号也没用，冷却该「供应商+模型」
-                        if (isModelLevelError(err)) {
+                        if (!err.message.contains("session_turn_limit_exceeded") && isModelLevelError(err)) {
                             modelCooldowns.markCooling(
                                 route.account.providerId, route.actualModel,
                                 settings.modelCooldownSeconds * 1000L,
@@ -1372,9 +1398,48 @@ class Engine(val dataDir: File) {
     /** 所有已注册供应商的 id（内置 + 自定义）。 */
     fun providerIds(): List<String> = providers.map { it.id }
 
-    fun accountBalanceUnit(account: ProviderAccount): String =
-        if (account.providerId == "keyruo" || account.providerId == "dshapi" || account.providerId == "mengma") "USD"
-        else "积分"
+    private val mengMa get() = providerById.getValue(MengMaProvider.ID) as MengMaProvider
+
+    fun generateMengMaImages(body: JsonObject): Http.Result = withImageAccount(body.get("model").asString) {
+        mengMa.generateImages(it, body)
+    }
+
+    fun editMengMaImages(contentType: String, bytes: ByteArray): Http.Result = withImageAccount("mengma/edits") {
+        mengMa.editImages(it, contentType, bytes)
+    }
+
+    private fun withImageAccount(model: String, send: (ProviderAccount) -> Http.Result): Http.Result {
+        val candidates = resolveCandidates(model).filter { it.account.providerId == MengMaProvider.ID }
+        val route = AccountSelector.order(candidates, model, settings.accountStrategy,
+            remainOf = { pool.get(MengMaProvider.ID, it.account.uid)?.state?.balance?.toLong() },
+            usageOf = { callLog.todayCountOf(MengMaProvider.ID, it.account.uid).toLong() },
+        ).firstOrNull() ?: return Http.Result(404, "没有可用的 MengMa AI API Key 账号")
+        val gate = gateFor(route.account)
+        if (!gate.tryAcquire()) return Http.Result(429, "当前账号正在处理图片，请稍后重试")
+        val start = System.currentTimeMillis()
+        try {
+            val acquired = tryAcquireGlobal(15_000)
+            if (settings.maxConcurrentGlobal > 0 && !acquired) return Http.Result(429, "网关繁忙")
+            val result = try {
+                send(route.account)
+            } catch (e: Exception) {
+                eventLog.warn("图片", "MengMa AI 请求失败：${e.javaClass.simpleName}")
+                Http.Result(502, "MengMa AI 请求失败")
+            } finally {
+                if (acquired) releaseGlobal()
+            }
+            callLog.record(model, route.via, result.ok, System.currentTimeMillis() - start, "图片 HTTP ${result.status}")
+            return result
+        } finally {
+            gate.release()
+        }
+    }
+
+    fun accountBalanceUnit(account: ProviderAccount): String = when (account.providerId) {
+        XingchiProvider.ID, KeyRuoProvider.ID, DshApiProvider.ID -> "USD"
+        MengMaProvider.ID -> "CNY"
+        else -> "积分"
+    }
 
     /** 供应商总开关：关闭后模型不进入列表，也无法通过任何前缀调用。 */
     fun isProviderEnabled(providerId: String): Boolean = providerId !in settings.disabledProviders
@@ -1580,7 +1645,11 @@ class Engine(val dataDir: File) {
     fun verifyAccount(account: ProviderAccount): Result<List<String>> {
         val provider = providerById[account.providerId]
             ?: return Result.failure(IllegalArgumentException("unknown provider ${account.providerId}"))
-        return provider.listModels(account)
+        return when (provider) {
+            is MengMaProvider -> provider.verifyKey(account)
+            is dev.aigw.provider.relay.Sub2ApiProvider -> provider.verifyKey(account)
+            else -> provider.listModels(account)
+        }
     }
 
     /** 刷新登录结果：新账号 + 是否真正换了凭证（无刷新接口的供应商只做校验）。 */
@@ -1605,7 +1674,7 @@ class Engine(val dataDir: File) {
             eventLog.error("登录", "$label 刷新凭证失败：${e.message}")
             return Result.failure<LoginRefreshResult>(e)
         }
-        val verified = provider.listModels(target)
+        val verified = verifyAccount(target)
         if (verified.isFailure) {
             val err = verified.exceptionOrNull() ?: IllegalStateException("校验失败")
             eventLog.error("登录", "$label 校验失败：${err.message}")
@@ -1635,21 +1704,62 @@ class Engine(val dataDir: File) {
 
     // ---------- 签到 / 积分余额 ----------
 
+    private val checking = ConcurrentHashMap.newKeySet<String>()
+
+    fun canCheckin(providerId: String): Boolean = when (providerId) {
+        CodeBuddyProvider.ID, TraeProvider.ID, RaccoonProvider.ID, ChatglmProvider.ID,
+        JimengProvider.ID, MengMaProvider.ID -> true
+        else -> false
+    }
+
+    fun checkinBatch(providerId: String? = null, automatic: Boolean = false, progress: (String) -> Unit = {}): String? {
+        val targets = pool.all().filter { (account, state) ->
+            val id = account.providerId
+            state.enabled && isProviderEnabled(id) && canCheckin(id) && (providerId == null || providerId == id) &&
+                (!automatic || (!state.checkedInToday() && (id != MengMaProvider.ID || mengMa.hasSession(account))))
+        }
+        if (targets.isEmpty()) return null
+        var done = 0
+        var skipped = 0
+        val errors = mutableListOf<String>()
+        targets.forEachIndexed { index, entry ->
+            val account = entry.account
+            progress("签到 ${index + 1}/${targets.size} · ${account.displayName}")
+            checkin(account).fold(
+                onSuccess = { if (it is CheckinResult.Done) done++ else skipped++ },
+                onFailure = { errors.add("${account.displayName}：${it.message}") },
+            )
+        }
+        return "完成 $done，跳过 $skipped，失败或待领取 ${errors.size}" + errors.firstOrNull()?.let { " · $it" }.orEmpty()
+    }
+
     /** 每日签到：成功后记 last_checkin_at，失败记 last_error（均落盘）。 */
     fun checkin(account: ProviderAccount): Result<CheckinResult> {
         val provider = providerById[account.providerId] as? AccountActivitySupport
             ?: return Result.failure(IllegalStateException("该供应商不支持签到"))
         val label = "${account.displayName}（${account.uid.take(8)}）"
         eventLog.info("签到", "$label 开始签到")
-        val result = provider.checkin(account)
+        val id = "${account.providerId}/${account.uid}"
+        if (!checking.add(id)) return Result.failure(IllegalStateException("该账号正在签到"))
+        try {
+            return recordCheckin(account, label, runCatching { provider.checkin(account).getOrThrow() })
+        } finally {
+            checking.remove(id)
+        }
+    }
+
+    private fun recordCheckin(account: ProviderAccount, label: String, result: Result<CheckinResult>): Result<CheckinResult> {
         result.onSuccess { outcome ->
             pool.setLastError(account.providerId, account.uid, null)
             when (outcome) {
                 is CheckinResult.Done -> {
                     pool.markCheckin(account.providerId, account.uid)
                     eventLog.success("签到", "$label ${outcome.message}")
+                    if (account.providerId == MengMaProvider.ID || account.providerId == JimengProvider.ID) {
+                        runCatching { refreshBalance(account) }
+                    }
                 }
-                CheckinResult.Skipped -> eventLog.info("签到", "$label 企业号，跳过")
+                CheckinResult.Skipped -> eventLog.info("签到", "$label 跳过签到")
             }
         }
         result.onFailure {
@@ -1681,7 +1791,7 @@ class Engine(val dataDir: File) {
             ?: return Result.failure(IllegalStateException("该供应商不支持余额查询"))
         val label = "${account.displayName}（${account.uid.take(8)}）"
         eventLog.info("余额", "$label 开始刷新余额")
-        val result = provider.balance(account)
+        val result = runCatching { provider.balance(account).getOrThrow() }
         result.onSuccess { info ->
             pool.updateBalance(account.providerId, account.uid, info)
             // 刷新成功就清掉上一条错误，否则账号行会一直挂着旧报错
@@ -1689,7 +1799,7 @@ class Engine(val dataDir: File) {
             if (info.known) {
                 eventLog.success(
                     "余额",
-                    "$label 剩余 ${info.remain.toLong()}${if (info.enterprise) "（企业额度）" else ""}",
+                    "$label 剩余 ${info.remain} ${info.unit}${if (info.enterprise) "（企业额度）" else ""}",
                 )
             } else {
                 eventLog.warn("余额", "$label 上游未返回余额（未知）")

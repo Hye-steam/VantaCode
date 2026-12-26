@@ -211,7 +211,7 @@ class WebLoginActivity : Activity() {
                 override fun onPageFinished(view: WebView, url: String?) {
                     super.onPageFinished(view, url)
                     // 截获页面真实请求头里的 token：比 localStorage 更可靠
-                    if (mode == MODE_TOKEN) view.evaluateJavascript(TOKEN_HOOK_JS, null)
+                    if (mode == MODE_TOKEN && providerId != "mengma") view.evaluateJavascript(TOKEN_HOOK_JS, null)
                     // 授权完成后页面可能白屏、也可能只是把 JSON 吐出来：两种都要能捞到
                     if (mode == MODE_CALLBACK) view.evaluateJavascript(CALLBACK_HOOK_JS, null)
                     // 扫码登录只是完成了网页会话，CLI 那条 state 还没兑。
@@ -271,9 +271,11 @@ class WebLoginActivity : Activity() {
             }
             // 每次登录都要干净会话，否则上次已登录的 Cookie 会让页面直接跳回调，
             // 看起来像「还带着上一个账号的数据」
-            CookieManager.getInstance().removeAllCookies(null)
-            CookieManager.getInstance().flush()
-            clearCache(true)
+            if (providerId != "mengma") {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+                clearCache(true)
+            }
             loadUrl(url)
         }
         webView = web
@@ -282,7 +284,7 @@ class WebLoginActivity : Activity() {
             isIndeterminate = true
         }
         val hintText = TextView(this).apply {
-            text = "登录完成后会自动返回并添加账号"
+            text = if (providerId == "mengma") "核对当前站点账号后，点完成登录绑定余额与签到" else "登录完成后会自动返回并添加账号"
             textSize = 12f
             setTextColor(BAR_SUBTLE)
             setPadding(0, 28, 0, 28)
@@ -304,6 +306,29 @@ class WebLoginActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setBackgroundColor(BAR_BG)
             addView(hintText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (providerId == "mengma") addView(Button(this@WebLoginActivity).apply {
+                text = "完成登录"
+                setOnClickListener {
+                    isEnabled = false
+                    val uid = intent.getStringExtra(EXTRA_ACCOUNT_UID).orEmpty()
+                    web.evaluateJavascript(dev.aigw.provider.relay.MengMaProvider.LOGIN_CONFIRM_JS) { raw ->
+                        val token = parseJsString(raw).orEmpty()
+                        if (token.isBlank()) {
+                            statusView?.text = "请先在 MengMa AI 站点完成登录"
+                            isEnabled = true
+                        } else if (!isFinishing && !isDestroyed) {
+                            Thread {
+                                runCatching { app.engine.bindMengMaLogin(uid, token) }
+                                    .onSuccess { finishWithAccount(it.displayName) }
+                                    .onFailure { error -> runOnUiThread {
+                                        statusView?.text = error.message
+                                        isEnabled = true
+                                    } }
+                            }.start()
+                        }
+                    }
+                }
+            })
             addView(uaToggle)
         }
         val root = LinearLayout(this).apply {
@@ -331,7 +356,7 @@ class WebLoginActivity : Activity() {
         if (mode == MODE_CALLBACK) {
             pollCallbackLogin(app)
         } else if (mode == MODE_TOKEN) {
-            pollTokenLogin(app, providerId)
+            if (providerId != "mengma") pollTokenLogin(app, providerId)
         } else {
             pollDeviceAuth(app, state, region)
         }
@@ -780,6 +805,7 @@ class WebLoginActivity : Activity() {
         const val EXTRA_REGION = "region"
         const val EXTRA_MODE = "mode"
         const val EXTRA_PROVIDER = "provider"
+        const val EXTRA_ACCOUNT_UID = "account_uid"
 
         /** 强制桌面模式：伪装成桌面 Chrome，让按视口分流的页面出桌面布局。 */
         const val EXTRA_DESKTOP = "desktop"

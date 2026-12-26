@@ -457,7 +457,9 @@ private fun formatUptimeClock(ms: Long): String {
 
 @Composable
 private fun SignSheet(vm: AppViewModel, state: UiState, onDismiss: () -> Unit) {
-    val pending = state.accounts.count { !it.checkedInToday && it.enabled }
+    val pending = state.accounts.count {
+        !it.checkedInToday && it.enabled && state.providerEnabled[it.providerId] == true && vm.canCheckin(it.providerId)
+    }
     val lastCheckin = state.accounts.map { it.lastCheckinAt }.maxOrNull() ?: 0L
     LoopSheet(visible = true, onDismiss = onDismiss, onVisibilityChanged = { vm.setSheetOpen(it) }) {
         LoopSheetHeader(

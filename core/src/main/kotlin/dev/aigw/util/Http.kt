@@ -79,6 +79,20 @@ object Http {
         }
     }
 
+    fun postBytes(url: String, headers: Map<String, String>, bytes: ByteArray, timeoutMs: Int): Result {
+        val conn = open(url, timeoutMs)
+        try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            conn.setFixedLengthStreamingMode(bytes.size)
+            conn.outputStream.use { it.write(bytes) }
+            return Result(conn.responseCode, readBody(conn))
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     /**
      * POST `application/x-www-form-urlencoded`。[body] 需已按 `k=v&k=v` 并完成 URL 编码。
      *

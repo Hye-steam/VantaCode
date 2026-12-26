@@ -1,5 +1,6 @@
 package dev.aigw.provider.jimeng
 
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import dev.aigw.provider.AccountActivitySupport
@@ -15,6 +16,7 @@ import dev.aigw.provider.SseSink
 import dev.aigw.provider.WebTokenSupport
 import dev.aigw.util.Http
 import dev.aigw.util.Log
+import dev.aigw.util.stringOrNull
 import java.security.MessageDigest
 import kotlin.random.Random
 
@@ -121,27 +123,20 @@ class JimengProvider : Provider, WebTokenSupport, AccountActivitySupport, Displa
 
     // ---------- 签到 / 余额 ----------
 
-    /** 即梦每日赠送 66 积分，没有手动签到。 */
-    override fun checkin(account: ProviderAccount): Result<CheckinResult> =
-        Result.success(CheckinResult.Skipped)
+    private fun credits(cookie: String) = JimengCredits { path, body -> call("POST", path, cookie, body) }
 
-    override fun balance(account: ProviderAccount): Result<BalanceInfo> {
-        val cookie = cookieOf(account) ?: return Result.failure(IllegalStateException("凭证缺失"))
-        // 进详情页看到的就是最新额度：先试着领一次当日赠送，已领过时上游返回 0 无副作用
-        runCatching { ensureCredit(cookie) }
-        val r = runCatching {
-            call("POST", "/commerce/v1/benefits/user_credit", cookie, JsonObject().apply {
-                addProperty("aid", AID.toInt())
-            })
-        }.getOrElse { return Result.failure(it) }
-        if (!r.ok) return Result.failure(IllegalStateException("HTTP ${r.status}"))
-        val root = runCatching { JsonParser.parseString(r.body).asJsonObject }.getOrNull()
-            ?: return Result.failure(IllegalStateException("返回非 JSON"))
-        // 结构：data.credit.gift_credit + data.credit.purchase_credit（单位：个）
-        val credit = root.getAsJsonObject("data")?.getAsJsonObject("credit")
-        val gift = credit?.get("gift_credit")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0
-        val purchase = credit?.get("purchase_credit")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0
-        return Result.success(BalanceInfo(remain = gift + purchase))
+    override fun checkin(account: ProviderAccount): Result<CheckinResult> = runCatching {
+        credits(cookieOf(account) ?: error("凭证缺失")).checkin()
+    }
+
+    override fun balance(account: ProviderAccount): Result<BalanceInfo> = runCatching {
+        val credits = credits(cookieOf(account) ?: error("凭证缺失"))
+        val total = credits.total() ?: return@runCatching BalanceInfo(remain = -1.0)
+        val remaining = if (total == 0.0) {
+            runCatching { credits.receive() }
+            credits.total() ?: return@runCatching BalanceInfo(remain = -1.0)
+        } else total
+        BalanceInfo(remain = remaining)
     }
 
     // ---------- 对话（图片生成） ----------
@@ -210,29 +205,15 @@ class JimengProvider : Provider, WebTokenSupport, AccountActivitySupport, Displa
     /** 轮询最后一次响应原文，排查结构变化用。 */
     private var lastPollBody: String = ""
 
-    /**
-     * 余额为 0 时领取当日赠送积分。
-     *
-     * 即梦不会自动把每日 66 积分记到账上，必须打一次 `credit_receive`；
-     * 已经领过时上游返回 receive_quota=0，重复调用无副作用。
-     */
     private fun ensureCredit(cookie: String) {
-        val creditBody = JsonObject()
-        val credit = runCatching { call("POST", "/commerce/v1/benefits/user_credit", cookie, creditBody) }
-            .getOrNull() ?: return
-        if (!credit.ok) return
-        val root = runCatching { JsonParser.parseString(credit.body).asJsonObject }.getOrNull() ?: return
-        val c = root.get("data")?.takeIf { it.isJsonObject }?.asJsonObject
-            ?.get("credit")?.takeIf { it.isJsonObject }?.asJsonObject ?: return
-        val gift = c.get("gift_credit")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0
-        val purchase = c.get("purchase_credit")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0
-        val vip = c.get("vip_credit")?.takeIf { it.isJsonPrimitive }?.asDouble ?: 0.0
-        if (gift + purchase + vip > 0) return
+        val credits = credits(cookie)
+        if (credits.total() == 0.0) credits.receive()
+    }
 
-        val body = JsonObject().apply { addProperty("time_zone", "Asia/Shanghai") }
-        val r = runCatching { call("POST", "/commerce/v1/benefits/credit_receive", cookie, body) }.getOrNull()
-            ?: return
-        Log.debug("即梦领取积分：HTTP ${r.status} ${r.body.take(120)}")
+    fun pickSize(model: String): Pair<String, Int> = when {
+        model.startsWith("high_aes_general_v20") || model.startsWith("general_v2.0") -> "1k" to 1024
+        model.startsWith("high_aes_general_v4") || model.startsWith("high_aes_general_v5") -> "2k" to 2048
+        else -> "1k" to 1328
     }
 
     /**
@@ -271,10 +252,7 @@ class JimengProvider : Provider, WebTokenSupport, AccountActivitySupport, Displa
 
     /** 提交生成任务，返回 history_record_id。 */
     private fun submit(cookie: String, model: String, prompt: String): String? {
-        // 高分辨率模型（4.x/5.x）才吃 2k，其余走 1k
-        val highRes = model.startsWith("high_aes_general_v4") || model.startsWith("high_aes_general_v5")
-        val resolutionType = if (highRes) "2k" else "1k"
-        val side = if (highRes) 2048 else 1328
+        val (resolutionType, side) = pickSize(model)
         // 结构按上游 `/mweb/v1/aigc_draft/generate` 走：core_param 嵌在 abilities.generate 里，
         // 平铺到 abilities 下会返回 ret=1002（common error）。
         val coreParam = JsonObject().apply {
@@ -290,7 +268,6 @@ class JimengProvider : Provider, WebTokenSupport, AccountActivitySupport, Displa
             add("large_image_info", JsonObject().apply {
                 addProperty("type", "")
                 addProperty("id", uuid())
-                // 2.0 / 3.x 只支持 1k（1328×1328），硬写 2k 会被上游静默丢弃任务
                 addProperty("height", side)
                 addProperty("width", side)
                 addProperty("resolution_type", resolutionType)
@@ -569,5 +546,63 @@ class JimengProvider : Provider, WebTokenSupport, AccountActivitySupport, Displa
                     """"usage":{"prompt_tokens":0,"completion_tokens":0,"total_tokens":0}}""",
             ).asJsonObject,
         )
+    }
+}
+
+class JimengCredits(private val post: (String, JsonObject) -> Http.Result) {
+    private fun decode(value: JsonElement): JsonObject {
+        val obj = if (value.isJsonPrimitive) JsonParser.parseString(value.asString) else value
+        check(obj.isJsonObject) { "即梦积分响应格式异常" }
+        val data = obj.asJsonObject
+        if (data.has("ret")) check(data.stringOrNull("ret") == "0") { "即梦积分请求失败，ret=${data.stringOrNull("ret")}" }
+        return data
+    }
+
+    private fun payload(result: Http.Result): JsonObject {
+        check(result.ok) { "即梦积分请求失败（HTTP ${result.status}）" }
+        var data = decode(JsonParser.parseString(result.body))
+        repeat(4) {
+            if (data.has("credit") || data.has("receive_quota") || data.has("cur_total_credits")) return data
+            val inner = data.get("data")?.takeUnless { it.isJsonNull } ?: data.get("response") ?: return data
+            data = decode(inner)
+        }
+        return data
+    }
+
+    private fun JsonObject.points(key: String): Double? =
+        stringOrNull(key)?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+
+    fun total(): Double? {
+        val data = payload(post("/commerce/v1/benefits/user_credit", JsonObject().apply {
+            addProperty("aid", JimengProvider.AID.toInt())
+        }))
+        val credit = data.get("credit")?.takeUnless { it.isJsonNull }?.let(::decode) ?: return null
+        var total: Double? = null
+        for (key in listOf("gift_credit", "purchase_credit", "vip_credit")) {
+            if (!credit.has(key) || credit[key].isJsonNull) continue
+            total = (total ?: 0.0) + (credit.points(key) ?: return null)
+        }
+        return total
+    }
+
+    fun receive(): JsonObject = payload(post("/commerce/v1/benefits/credit_receive", JsonObject().apply {
+        addProperty("time_zone", "Asia/Shanghai")
+    }))
+
+    fun checkin(): CheckinResult.Done {
+        // 前后快照只读 user_credit，避免余额为零时提前领取、丢掉本次回执。
+        val before = runCatching { total() }.getOrNull()
+        val receipt = receive()
+        val after = runCatching { total() }.getOrNull() ?: receipt.points("cur_total_credits")
+        val delta = if (before != null && after != null) after - before else null
+        val quota = receipt.points("receive_quota")
+        val gained = delta?.takeIf { it > 0 } ?: when {
+            quota != null -> quota
+            after != null && before != null && after == before -> 0.0
+            else -> error("即梦积分领取回执缺少有效额度，未确认到账")
+        }
+        if (gained == 0.0) return CheckinResult.Done("今日已领取")
+        val amount = gained.toString().removeSuffix(".0")
+        return CheckinResult.Done("已领取 $amount 积分")
     }
 }

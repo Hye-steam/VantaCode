@@ -36,10 +36,10 @@ data class AccountState(
     /** 是否在冷却期内（到期自动恢复，不硬禁用）。 */
     fun inCooldown(now: Long = System.currentTimeMillis()): Boolean = cooldownUntil > now
 
-    /** 今天（本机时区）是否已签到。 */
+    /** 今天（北京时间）是否已签到。 */
     fun checkedInToday(now: Long = System.currentTimeMillis()): Boolean {
         if (lastCheckinAt <= 0) return false
-        val zone = java.time.ZoneId.systemDefault()
+        val zone = java.time.ZoneId.of("Asia/Shanghai")
         val last = java.time.Instant.ofEpochMilli(lastCheckinAt).atZone(zone).toLocalDate()
         val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         return last == today

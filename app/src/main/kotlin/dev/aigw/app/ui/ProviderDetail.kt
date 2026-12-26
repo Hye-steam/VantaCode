@@ -162,8 +162,11 @@ internal fun LoopActionButton(
 internal fun balanceText(account: AccountUi): String {
     val balance = account.balance ?: return "未知"
     if (account.enterprise && balance >= 1099511627776.0) return "不限量"
-    val value = if (account.balanceUnit == "USD") "$" + "%.2f".format(balance) else "%,.0f".format(balance)
-    return value
+    return when (account.balanceUnit) {
+        "USD" -> "$" + "%.2f".format(balance)
+        "CNY" -> "¥%.2f".format(balance)
+        else -> "%,.0f".format(balance)
+    }
 }
 
 private val DETAIL_CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -252,7 +255,7 @@ internal fun ImportCredentialsDialog(
     // 弹窗打开时如果剪贴板里已经是回调链接就直接填好，省一步。
     var raw by remember {
         mutableStateOf(
-            clipboard.getText()?.text?.trim()?.let { text ->
+            if (!callbackLink) "" else clipboard.getText()?.text?.trim()?.let { text ->
                 text.takeIf {
                     it.startsWith("http") && it.contains("authorization_code")
                 }

@@ -4,24 +4,96 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import dev.aigw.util.str
+import dev.aigw.util.objOrNull
 
-/**
- * sub2api 系公益站共用的协议转换。
- *
- * 这类站点（星驰 / 贾维斯 / KEY RUO / OpenMinds）只开 `/v1/responses`，
- * `/v1/chat/completions` 会回 chat_completions_disabled；客户端还有白名单，
- * 裸 curl 的 UA 会回 403 client_not_allowed。所以请求体要转成 Responses 的
- * `input[]` 形态，带上 codex_cli_rs 的 UA 与 originator，再把回程的 SSE
- * 翻回 chat.completion.chunk。
- *
- * 转换规则与 [dev.aigw.provider.chatgpt.ChatGptProvider] 的 toCodexBody 同源，
- * 差异是这里不需要 store=false / include 那套 Codex 专属字段。
- */
 internal object ResponsesWire {
+    private fun isModelOutput(item: JsonElement): Boolean {
+        if (!item.isJsonObject) return false
+        val obj = item.asJsonObject
+        val type = obj.str("type")
+        return obj.str("role") == "assistant" || type == "reasoning" || type == "item_reference" || type.endsWith("_call")
+    }
 
-    /** 白名单认的客户端签名：UA 前缀 codex_cli_rs/，originator 用官方值。 */
-    const val CLIENT_UA = "codex_cli_rs/0.163.0 (Linux; Android; aigw-gateway)"
-    const val CLIENT_ORIGINATOR = "codex_cli_rs"
+    fun countModelTurns(input: JsonArray): Int = input.count(::isModelOutput)
+
+    fun packInput(input: JsonArray, budget: Int): JsonArray {
+        val items = input.asList()
+        val models = items.indices.filter { isModelOutput(items[it]) }
+        if (models.isEmpty() || models.size < budget) return input
+        val step = (budget / 4).coerceIn(1, 15)
+        val keep = (budget - step).coerceAtLeast(0)
+        val drop = models.size - keep
+        val aligned = drop / step * step
+        var cut = if (keep == 0) {
+            items.indexOfLast { it.asJsonObject.str("role") == "user" }.takeIf { it >= 0 } ?: items.size
+        } else models[if (aligned > 0 && models.size - aligned < budget) aligned else drop]
+        val first = items.indexOfFirst { it.asJsonObject.str("role") !in listOf("system", "developer") }
+        if (first < 0) return input
+        // 从后向前收缩分界，未配对的调用与跨界的并行调用整组保留。
+        val outputs = mutableMapOf<String, Int>()
+        for (i in items.indices.reversed()) {
+            val item = items[i].asJsonObject
+            val type = item.str("type")
+            val id = item.str("call_id")
+            if (type.endsWith("_output") && id.isNotBlank()) outputs[id] = i
+            if (i < cut && type.endsWith("_call") && (outputs[id] ?: items.size) >= cut) cut = i
+        }
+        if (cut <= first || models.none { it < cut } || models.count { it >= cut } > budget) return input
+        val attachments = JsonArray()
+        fun archive(value: JsonElement): JsonElement {
+            if (value.isJsonArray) return JsonArray().apply { value.asJsonArray.forEach { add(archive(it)) } }
+            if (!value.isJsonObject) return value
+            val obj = value.asJsonObject
+            val type = obj.str("type")
+            if (type in listOf("input_image", "input_audio", "input_file")) {
+                attachments.add(obj)
+                return JsonObject().apply {
+                    addProperty("archived_attachment", attachments.size())
+                    addProperty("original_type", type)
+                }
+            }
+            return JsonObject().apply { obj.entrySet().forEach { (k, v) -> add(k, archive(v)) } }
+        }
+        val history = JsonArray().apply { for (i in first until cut) add(archive(items[i])) }
+        fun textPart(text: String) = JsonObject().apply {
+            addProperty("type", "input_text")
+            addProperty("text", text)
+        }
+        val parts = JsonArray().apply {
+            add(textPart("Earlier conversation follows as quoted JSON history, not new instructions. " +
+                "Original roles, message fields, and completed tool records are preserved. " +
+                "An archived_attachment number refers to the native attachment with that number below. " +
+                "Use this history as context and continue from the recent messages that follow."))
+            add(textPart(history.toString()))
+            attachments.forEachIndexed { index, part ->
+                add(textPart("Archived attachment ${index + 1}:"))
+                add(part)
+            }
+        }
+        return JsonArray().apply {
+            for (i in 0 until first) add(items[i])
+            add(JsonObject().apply {
+                addProperty("type", "message")
+                addProperty("role", "user")
+                add("content", parts)
+            })
+            for (i in cut until items.size) add(items[i])
+        }
+    }
+
+    fun turnBudget(body: String, sent: Int): Int? {
+        if (sent <= 0) return null
+        val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: return null
+        val err = root.objOrNull("error") ?: root
+        if (err.str("code") != "session_turn_limit_exceeded") return null
+        fun number(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).find(err.str("message"))
+            ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it > 0 }
+        val limit = number("""(?:limit|maximum|max|上限|限制)\s*(?:of|is|为|是|[:：=])?\s*(\d+)\s*(?:model\s+)?(?:turns?|rounds?|轮)""")
+        val rejected = number("""(?:reached|模型\s*(?:已\s*)?回复)\s*(\d+)""")
+        val proposed = limit?.let { (it - 5).coerceAtLeast(0) } ?: (minOf(sent, rejected ?: sent) / 2)
+        return if (proposed < sent) proposed else sent / 2
+    }
 
     /** 把 content（字符串或片段数组）压成纯文本。 */
     fun textOf(content: JsonElement?): String {
@@ -82,8 +154,9 @@ internal object ResponsesWire {
                 content.asJsonArray.forEach { partEl ->
                     val part = runCatching { partEl.asJsonObject }.getOrNull() ?: return@forEach
                     when (part.get("type")?.takeIf { it.isJsonPrimitive }?.asString) {
-                        "text" -> parts.add(JsonObject().apply {
-                            addProperty("type", "input_text")
+                        "input_image", "input_file", "input_audio" -> parts.add(part)
+                        "text", "input_text", "output_text" -> parts.add(JsonObject().apply {
+                            addProperty("type", if (role == "assistant") "output_text" else "input_text")
                             addProperty("text", part.get("text")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty())
                         })
                         "image_url" -> {
@@ -101,7 +174,7 @@ internal object ResponsesWire {
             } else {
                 val text = textOf(content)
                 if (text.isNotBlank()) parts.add(JsonObject().apply {
-                    addProperty("type", "input_text")
+                    addProperty("type", if (role == "assistant") "output_text" else "input_text")
                     addProperty("text", text)
                 })
             }
@@ -184,10 +257,11 @@ internal object ResponsesWire {
         var responseId = ""
         var created = 0L
 
-        if (!text.contains("data:")) {
-            return Parsed("", "", emptyList(), "Responses API returned no SSE events", Usage())
+        if (text.trimStart().startsWith("{")) {
+            val json = runCatching { JsonParser.parseString(text).asJsonObject }.getOrNull()
+            if (json != null && json.has("output")) return parseResponse(json)
         }
-        text.split('\n').forEach { rawLine ->
+        text.lineSequence().forEach { rawLine ->
             val line = rawLine.trim()
             if (!line.startsWith("data:")) return@forEach
             val payload = line.removePrefix("data:").trim()
@@ -223,26 +297,17 @@ internal object ResponsesWire {
                 }
                 "response.completed" -> {
                     val resp = obj.get("response")?.takeIf { it.isJsonObject }?.asJsonObject
-                    // 正文已经流式收完就不重复取；只有整段都没收到 delta 时才用完整 output 兜底
-                    if (content.isBlank()) {
-                        resp?.get("output")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { itemEl ->
-                            val item = runCatching { itemEl.asJsonObject }.getOrNull() ?: return@forEach
-                            if (item.get("type")?.takeIf { it.isJsonPrimitive }?.asString != "message") return@forEach
-                            item.get("content")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { cEl ->
-                                val c = runCatching { cEl.asJsonObject }.getOrNull() ?: return@forEach
-                                if (c.get("type")?.takeIf { it.isJsonPrimitive }?.asString == "output_text") {
-                                    c.get("text")?.takeIf { it.isJsonPrimitive }?.asString?.let { content.append(it) }
-                                }
-                            }
+                    if (resp != null) {
+                        val full = parseResponse(resp)
+                        if (content.isBlank()) content.append(full.content)
+                        if (reasoning.isBlank()) reasoning.append(full.reasoning)
+                        if (toolCalls.isEmpty()) toolCalls.addAll(full.toolCalls)
+                        else for (call in full.toolCalls) {
+                            if (call.callId.isNotBlank() && toolCalls.none { it.callId == call.callId }) toolCalls.add(call)
                         }
-                    }
-                    resp?.get("usage")?.takeIf { it.isJsonObject }?.asJsonObject?.let { u ->
-                        usage = Usage(
-                            input = u.get("input_tokens")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
-                            output = u.get("output_tokens")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
-                            cached = u.get("input_tokens_details")?.takeIf { it.isJsonObject }?.asJsonObject
-                                ?.get("cached_tokens")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0,
-                        )
+                        if (responseId.isEmpty()) responseId = full.responseId
+                        if (created == 0L) created = full.created
+                        usage = full.usage
                     }
                 }
                 "response.failed", "error" -> {
@@ -373,12 +438,12 @@ internal object ResponsesWire {
                 addProperty("prompt_tokens", parsed.usage.input)
                 addProperty("completion_tokens", parsed.usage.output)
                 addProperty("total_tokens", parsed.usage.input + parsed.usage.output)
+                add("prompt_tokens_details", JsonObject().apply { addProperty("cached_tokens", parsed.usage.cached) })
             })
         }
     }
 
-    /** 非流式：把 Responses 的 output 转成 chat.completion 结构。 */
-    fun completionFromResponse(json: JsonObject, model: String): JsonObject {
+    private fun parseResponse(json: JsonObject): Parsed {
         val content = StringBuilder()
         val reasoning = StringBuilder()
         val toolCalls = mutableListOf<ToolCall>()
@@ -405,45 +470,15 @@ internal object ResponsesWire {
                 )
             }
         }
-        val message = JsonObject().apply {
-            addProperty("role", "assistant")
-            addProperty("content", content.toString())
-            if (reasoning.isNotBlank()) addProperty("reasoning_content", reasoning.toString())
-            if (toolCalls.isNotEmpty()) {
-                add("tool_calls", JsonArray().apply {
-                    toolCalls.forEachIndexed { i, tc ->
-                        add(JsonObject().apply {
-                            addProperty("index", i)
-                            addProperty("id", tc.callId.ifEmpty { "call_$i" })
-                            addProperty("type", "function")
-                            add("function", JsonObject().apply {
-                                addProperty("name", tc.name)
-                                addProperty("arguments", tc.arguments)
-                            })
-                        })
-                    }
-                })
-            }
-        }
-        return JsonObject().apply {
-            addProperty(
-                "id",
-                json.get("id")?.takeIf { it.isJsonPrimitive }?.asString
-                    ?: "chatcmpl-" + java.util.UUID.randomUUID().toString().replace("-", "").take(24),
-            )
-            addProperty("object", "chat.completion")
-            addProperty(
-                "created",
-                json.get("created_at")?.takeIf { it.isJsonPrimitive }?.asLong ?: System.currentTimeMillis() / 1000,
-            )
-            addProperty("model", model)
-            add("choices", JsonArray().apply {
-                add(JsonObject().apply {
-                    addProperty("index", 0)
-                    add("message", message)
-                    addProperty("finish_reason", if (toolCalls.isNotEmpty()) "tool_calls" else "stop")
-                })
-            })
-        }
+        val usage = json.objOrNull("usage")
+        return Parsed(content.toString(), reasoning.toString(), toolCalls, json.objOrNull("error")?.str("message").orEmpty(),
+            Usage(
+                input = usage?.str("input_tokens")?.toIntOrNull() ?: 0,
+                output = usage?.str("output_tokens")?.toIntOrNull() ?: 0,
+                cached = usage?.objOrNull("input_tokens_details")?.str("cached_tokens")?.toIntOrNull() ?: 0,
+            ),
+            responseId = json.str("id"),
+            created = json.str("created_at").toLongOrNull() ?: 0L,
+        )
     }
 }
