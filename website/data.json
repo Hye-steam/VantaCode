@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-26T16:15:10Z",
+  "generated_at": "2026-12-26T20:46:15Z",
   "generated_date": "2026-12-26",
   "plugin_count": 71,
   "products": {
@@ -18,29 +18,29 @@
     },
     "gate-android": {
       "name": "VantaGate 安卓版",
-      "version_display": "2.21",
-      "tag": "vantagate-v2.21",
-      "asset_name": "VantaGate-2.21.apk",
+      "version_display": "2.22",
+      "tag": "vantagate-v2.22",
+      "asset_name": "VantaGate-2.22.apk",
       "asset_ext": "APK",
-      "size_bytes": 24155340,
-      "size_mib": "23.0 MiB",
-      "published_date": "2026-12-21",
-      "url": "https://github.com/Hye-steam/VantaCode/releases/download/vantagate-v2.21/VantaGate-2.21.apk",
+      "size_bytes": 24171724,
+      "size_mib": "23.1 MiB",
+      "published_date": "2026-12-26",
+      "url": "https://github.com/Hye-steam/VantaCode/releases/download/vantagate-v2.22/VantaGate-2.22.apk",
       "sha256": null,
-      "release_count": 18
+      "release_count": 19
     },
     "gate-desktop": {
       "name": "VantaGate 桌面版",
-      "version_display": "v2.18.0",
-      "tag": "vantagate-desktop-v2.18.0",
-      "asset_name": "VantaGate-2.18.0-win64.exe",
+      "version_display": "v2.19.0",
+      "tag": "vantagate-desktop-v2.19.0",
+      "asset_name": "VantaGate-2.19.0-win64.exe",
       "asset_ext": "ZIP",
-      "size_bytes": 317139089,
-      "size_mib": "302.4 MiB",
-      "published_date": "2026-12-21",
-      "url": "https://github.com/Hye-steam/VantaCode/releases/download/vantagate-desktop-v2.18.0/VantaGate-2.18.0-win64.exe",
-      "sha256": "A8E518AEAF2C8AD6A56393352DEB1269801CFB2F4C68A9777B206740DE9BB855",
-      "release_count": 2
+      "size_bytes": 317190786,
+      "size_mib": "302.5 MiB",
+      "published_date": "2026-12-26",
+      "url": "https://github.com/Hye-steam/VantaCode/releases/download/vantagate-desktop-v2.19.0/VantaGate-2.19.0-win64.exe",
+      "sha256": "D4114A6599210E6F02CEE288DE78EDA7164B1D43AF928EB35C386BF5731BCEB2",
+      "release_count": 3
     }
   }
 }
