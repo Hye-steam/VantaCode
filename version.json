@@ -1,11 +1,11 @@
 {
-  "versionName": "anta.gateway-1.0.189",
-  "versionCode": 201,
-  "tag": "vanta.gateway-1.0.189",
-  "publishedAt": "2026-12-26T02:07:09Z",
-  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/vanta.gateway-1.0.189/VantaCode-anta.gateway-1.0.189.apk",
-  "assetName": "VantaCode-anta.gateway-1.0.189.apk",
-  "assetSize": 40360407,
-  "sha256": "64905c3200261928cb7ef14723f579862b51ad9be44b777e9a22b997505626c9",
+  "versionName": "anta.gateway-1.0.203",
+  "versionCode": 202,
+  "tag": "vanta.gateway-1.0.203",
+  "publishedAt": "2026-12-27T02:02:58Z",
+  "downloadUrl": "https://github.com/Hye-steam/VantaCode/releases/download/vanta.gateway-1.0.203/VantaCode-anta.gateway-1.0.203.apk",
+  "assetName": "VantaCode-anta.gateway-1.0.203.apk",
+  "assetSize": 40360403,
+  "sha256": "67bf6e1b486b10f2f52a01da70ac4b82e9c3cc755e565b63a9a5cc8966061b16",
   "notes": "website: sync data.json (auto)\n"
 }
