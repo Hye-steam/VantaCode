@@ -55,6 +55,7 @@ void main() {
 
       expect(settings.providerConfigs.containsKey('VantaCode'), isFalse);
       expect(row, findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(row))!;
       expect(
         find
             .descendant(of: row, matching: find.text('VantaCode'))
@@ -62,7 +63,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: row, matching: find.text('Disabled')),
+        find.descendant(
+          of: row,
+          matching: find.text(l10n.providersPageDisabledStatus),
+        ),
         findsOneWidget,
       );
       expect(
@@ -139,9 +143,13 @@ void main() {
       final row = find.byKey(const ValueKey('VantaCode'));
 
       expect(row, findsOneWidget);
+      final l10n = AppLocalizations.of(tester.element(row))!;
       expect(find.text('My VantaCode'), findsOneWidget);
       expect(
-        find.descendant(of: row, matching: find.text('Enabled')),
+        find.descendant(
+          of: row,
+          matching: find.text(l10n.providersPageEnabledStatus),
+        ),
         findsOneWidget,
       );
       expect(
