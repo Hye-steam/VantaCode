@@ -21,6 +21,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -136,6 +137,56 @@ def download_url(tag, asset_name):
     return f"https://github.com/{REPO}/releases/download/{tag}/{asset_name}"
 
 
+def rewrite_index_html(root, data):
+    """把 index.html 里打包的静态兜底值同步成最新数据。
+
+    页面 JS 会 fetch data.json 覆盖这些值，但无 JS / 爬虫 / 首屏看到的是
+    静态文字；只更新 data.json 会让静态层停在旧版本（曾停在 v5.9.6）。
+    只改 data-* 占位元素的内容与 data-dl 链接，不动页面结构与文案。
+    """
+    path = root / "website" / "index.html"
+    if not path.exists():
+        warn("website/index.html 不存在，跳过静态兜底同步")
+        return
+    html = path.read_text(encoding="utf-8")
+    orig = html
+    fields = {
+        "data-ver": "version_display", "data-date": "published_date",
+        "data-size": "size_mib", "data-file": "asset_name",
+        "data-ext": "asset_ext", "data-count": "release_count",
+        "data-sha": "sha256",
+    }
+    for key, prod in (data.get("products") or {}).items():
+        for attr, field in fields.items():
+            val = prod.get(field)
+            if val is None:
+                continue
+            html = re.sub(
+                r'(<' + r'[^>]*' + attr + r'="' + re.escape(key) + r'"[^>]*>)[^<]*(</)',
+                lambda m, v=str(val): m.group(1) + v + m.group(2), html)
+        if prod.get("url"):
+            html = re.sub(
+                r'(<a[^>]*data-dl="' + re.escape(key) + r'"[^>]*href=")[^"]*(")',
+                lambda m, v=prod["url"]: m.group(1) + v + m.group(2), html)
+            html = re.sub(
+                r'(<a[^>]*href=")[^"]*("[^>]*data-dl="' + re.escape(key) + r'")',
+                lambda m, v=prod["url"]: m.group(1) + v + m.group(2), html)
+        if prod.get("sha256"):
+            html = re.sub(r'data-copy="[0-9A-Fa-f]{64}"',
+                          'data-copy="' + prod["sha256"] + '"', html)
+    if data.get("plugin_count"):
+        html = re.sub(r'(<[^>]*data-plugin-count[^>]*>)[^<]*(</)',
+                      lambda m: m.group(1) + str(data["plugin_count"]) + m.group(2), html)
+        html = re.sub(r'全部 \d+ 个插件已完整列出',
+                      '全部 ' + str(data["plugin_count"]) + ' 个插件已完整列出', html)
+    if data.get("generated_date"):
+        html = re.sub(r'(<[^>]*data-updated[^>]*>)[^<]*(</)',
+                      lambda m: m.group(1) + data["generated_date"] + m.group(2), html)
+    if html != orig:
+        path.write_text(html, encoding="utf-8")
+        print(f"同步静态兜底 {path}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -195,7 +246,7 @@ def main():
             "version_display": version_display,
             "tag": tag,
             "asset_name": asset["name"],
-            "asset_ext": meta["asset_label"],
+            "asset_ext": (asset["name"].rsplit(".",1)[-1].upper() if "." in asset["name"] else meta["asset_label"]),
             "size_bytes": asset["size"],
             "size_mib": fmt_mib(asset["size"]),
             "published_date": published,
@@ -227,6 +278,7 @@ def main():
               f"{p['size_mib']} · {p['published_date']} · {p['release_count']} 个 Release")
     print(f"插件总数: {plugin_count}")
     print(f"写出 {data_path}")
+    rewrite_index_html(root, data)
     return 0
 
 

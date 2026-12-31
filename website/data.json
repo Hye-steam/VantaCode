@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-31T16:17:51Z",
+  "generated_at": "2026-12-31T21:03:00Z",
   "generated_date": "2026-12-31",
   "plugin_count": 76,
   "products": {
@@ -34,7 +34,7 @@
       "version_display": "v2.19.0",
       "tag": "vantagate-desktop-v2.19.0",
       "asset_name": "VantaGate-2.19.0-win64.exe",
-      "asset_ext": "ZIP",
+      "asset_ext": "EXE",
       "size_bytes": 317190786,
       "size_mib": "302.5 MiB",
       "published_date": "2026-12-26",
