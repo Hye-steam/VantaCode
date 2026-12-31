@@ -48,10 +48,9 @@ void main() {
     final project = File(
       'ios/Runner.xcodeproj/project.pbxproj',
     ).readAsStringSync();
-    final identifiers = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);')
-        .allMatches(project)
-        .map((match) => match.group(1)!)
-        .toSet();
+    final identifiers = RegExp(
+      r'PRODUCT_BUNDLE_IDENTIFIER = ([^;]+);',
+    ).allMatches(project).map((match) => match.group(1)!).toSet();
     expect(identifiers, {
       'com.vantacode.ios',
       'com.vantacode.ios.RunnerTests',
