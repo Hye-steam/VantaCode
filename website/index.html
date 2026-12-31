@@ -247,7 +247,7 @@ footer .f-in{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;
         <div class="hero-tags">
           <span class="tag">作者 <b>辉夜 · Hye-steam</b></span>
           <span class="tag">开源 · <b>GPL-3.0</b></span>
-          <span class="tag">共 <b>61</b> 个 Release</span>
+          <span class="tag">共 <b data-total-releases>107</b> 个 Release</span>
         </div>
         <h1>手机上跑的<br><span class="hl">AI 编程助手</span>，<br>再加一个<span class="hl2">本地 AI 网关</span>。</h1>
         <p class="lead">VantaCode 在手机上写代码、跑终端、管 Git；VantaGate 把多个服务商账号和免费额度接成一个 OpenAI 兼容接口，跑在本机，凭据不出设备。吉祥物是银发猫耳女仆 Vanta娘。</p>
@@ -264,10 +264,10 @@ footer .f-in{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;
       </div>
     </div>
     <div class="stats">
-      <div class="stat"><div class="n lat">4</div><div class="l">个产品 · 2 条产品线 × 双平台</div></div>
-      <div class="stat"><div class="n lat">32</div><div class="l">个插件 · 插件商店在架</div></div>
+      <div class="stat"><div class="n lat">3</div><div class="l">个产品 · VantaCode + VantaGate 双平台</div></div>
+      <div class="stat"><div class="n lat" data-plugin-count>76</div><div class="l">个插件 · 插件商店在架</div></div>
       <div class="stat"><div class="n lat">43</div><div class="l">个免费池模型 · 5 个免登录渠道</div></div>
-      <div class="stat"><div class="n lat">42</div><div class="l">个 Release · 截至 2026-11-27</div></div>
+      <div class="stat"><div class="n lat" data-total-releases>107</div><div class="l">个 Release · 截至 <span data-updated>2026-12-31</span></div></div>
     </div>
   </div>
 </div>
@@ -640,6 +640,7 @@ footer .f-in{display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between;
         }else if(el.parentElement){el.parentElement.style.display='none';}
       });
     });
+    document.querySelectorAll('[data-total-releases]').forEach(function(el){if(d.total_release_count){el.textContent=d.total_release_count;}});
     document.querySelectorAll('[data-plugin-count]').forEach(function(el){el.textContent=d.plugin_count;});
     var pc=document.getElementById('plugCount');
     if(pc&&d.plugin_count){pc.textContent=pc.textContent.replace(/全部 \d+ 个插件已完整列出/,'全部 '+d.plugin_count+' 个插件已完整列出');}

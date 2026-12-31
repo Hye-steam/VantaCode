@@ -179,6 +179,9 @@ def rewrite_index_html(root, data):
                       lambda m: m.group(1) + str(data["plugin_count"]) + m.group(2), html)
         html = re.sub(r'全部 \d+ 个插件已完整列出',
                       '全部 ' + str(data["plugin_count"]) + ' 个插件已完整列出', html)
+    if data.get("total_release_count"):
+        html = re.sub(r'(<[^>]*data-total-releases[^>]*>)[^<]*(</)',
+                      lambda m: m.group(1) + str(data["total_release_count"]) + m.group(2), html)
     if data.get("generated_date"):
         html = re.sub(r'(<[^>]*data-updated[^>]*>)[^<]*(</)',
                       lambda m: m.group(1) + data["generated_date"] + m.group(2), html)
@@ -264,6 +267,7 @@ def main():
         "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generated_date": now.strftime("%Y-%m-%d"),
         "plugin_count": plugin_count,
+        "total_release_count": sum(p.get("release_count",0) for p in products.values()),
         "products": products,
     }
 
