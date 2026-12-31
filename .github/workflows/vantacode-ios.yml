@@ -1,0 +1,116 @@
+name: VantaCode iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - vantacode-iOS
+  pull_request:
+    paths:
+      - '.github/workflows/vantacode-ios.yml'
+      - 'pubspec.*'
+      - 'lib/**'
+      - 'ios/**'
+      - 'assets/**'
+      - 'dependencies/**'
+      - 'native/**'
+      - 'hook/**'
+      - 'shaders/**'
+      - 'test/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vantacode-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: '3.47.6'
+
+jobs:
+  ios:
+    name: Check and build unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Verify build environment
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = 'arm64'
+          flutter --version
+          dart --version
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          pod --version
+      - name: Configure Flutter
+        run: flutter config --no-enable-swift-package-manager
+      - name: Prepare fallback configuration
+        run: |
+          mkdir -p lib/secrets
+          printf "const String siliconflowFallbackKey = '';\n" > lib/secrets/fallback.dart
+      - name: Resolve dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Check Dart formatting
+        run: >-
+          dart format --output=none --set-exit-if-changed
+          lib/core/providers/settings_provider.dart
+          lib/core/services/auth/oauth_callback_io.dart
+          lib/features/provider/pages/providers_page.dart
+          lib/features/settings/pages/about_page.dart
+          lib/main.dart
+          lib/theme/palettes.dart
+          test/vantacode/ios_bootstrap_test.dart
+          test/vantacode/provider_preset_visibility_test.dart
+      - name: Analyze
+        run: dart analyze --fatal-infos lib test
+      - name: Test VantaCode integration and provider pages
+        run: >-
+          flutter test --no-pub --reporter expanded
+          test/vantacode
+          test/features/provider/pages/provider_selection_back_test.dart
+          test/features/provider/provider_url_forms_test.dart
+      - name: Cache iSH sandbox artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/sandbox/build
+            ios/sandbox/resources/alpine-rootfs.zip
+            ios/sandbox/resources/libvdso.so.elf
+          key: ${{ runner.os }}-${{ runner.arch }}-vantacode-ish-${{ hashFiles('ios/sandbox/build_ish.sh', 'ios/sandbox/ensure_artifacts.sh', 'ios/sandbox/patches/*.patch', 'ios/sandbox/prepare_alpine_rootfs.sh', 'ios/sandbox/resources/VERSION') }}
+      - name: Prepare iSH sandbox
+        run: |
+          brew install meson ninja llvm lld libarchive
+          bash ios/sandbox/ensure_artifacts.sh
+      - name: Build iOS without signing
+        run: flutter build ios --release --no-codesign --no-pub
+      - name: Verify identity and package IPA
+        run: |
+          set -euo pipefail
+          APP=build/ios/iphoneos/Runner.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = 'com.vantacode.ios'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist")" = 'VantaCode'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/PlugIns/ShareExtension.appex/Info.plist")" = 'com.vantacode.ios.ShareExtension'
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/PlugIns/GenerationActivityExtension.appex/Info.plist")" = 'com.vantacode.ios.GenerationActivityExtension'
+          mkdir -p build/ios/unsigned/Payload
+          ditto "$APP" build/ios/unsigned/Payload/Runner.app
+          cd build/ios/unsigned
+          ditto -c -k --sequesterRsrc --keepParent Payload VantaCode-iOS-unsigned.ipa
+          shasum -a 256 VantaCode-iOS-unsigned.ipa > VantaCode-iOS-unsigned.ipa.sha256
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: VantaCode-iOS-unsigned
+          path: |
+            build/ios/unsigned/VantaCode-iOS-unsigned.ipa
+            build/ios/unsigned/VantaCode-iOS-unsigned.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14

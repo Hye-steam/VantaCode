@@ -82,7 +82,7 @@ private func symbol(_ state: KelivoGenerationActivityAttributes.ContentState, st
 
 private func conversationURL(_ id: String) -> URL? {
   var components = URLComponents()
-  components.scheme = "kelivo"
+  components.scheme = "vantacode"
   components.host = "conversation"
   components.path = "/\(id)"
   return components.url

@@ -256,7 +256,7 @@ final class MobileBackgroundHandler: NSObject, CLLocationManagerDelegate {
   }
 
   func receive(_ url: URL) -> Bool {
-    guard url.scheme == "kelivo", url.host == "conversation" else { return false }
+    guard url.scheme == "vantacode", url.host == "conversation" else { return false }
     let id = url.pathComponents.dropFirst().first ?? ""
     guard !id.isEmpty else { return false }
     if dartReady { channel?.invokeMethod("openConversation", arguments: id) }

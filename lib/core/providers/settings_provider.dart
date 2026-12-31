@@ -126,6 +126,7 @@ class SettingsProvider extends ChangeNotifier {
       'provider_ungrouped_position_v1'; // display index among groups
   static const String providerUngroupedGroupKey = '__ungrouped__';
   static const List<String> _builtInProviderKeysInOrder = [
+    'VantaCode',
     'OpenAI',
     'Gemini',
     'STA1N API',
@@ -1342,7 +1343,7 @@ class SettingsProvider extends ChangeNotifier {
     _keepScreenOnDuringGeneration =
         prefs.getBool(_displayKeepScreenOnDuringGenerationKey) ?? false;
     ScreenWakelock.setEnabled(_keepScreenOnDuringGeneration);
-    _autoCheckAppUpdates = prefs.getBool(_autoCheckAppUpdatesKey) ?? true;
+    _autoCheckAppUpdates = prefs.getBool(_autoCheckAppUpdatesKey) ?? false;
     _keepSidebarOpenOnAssistantTap =
         prefs.getBool(_displayKeepSidebarOpenOnAssistantTapKey) ?? false;
     _mobileSidebarLayout = SidebarLayout.fromPreferences(
@@ -7163,7 +7164,7 @@ Requirements:
   }
 
   // Check for a software update once at startup.
-  bool _autoCheckAppUpdates = true;
+  bool _autoCheckAppUpdates = false;
   bool get autoCheckAppUpdates => _autoCheckAppUpdates;
   Future<void> setAutoCheckAppUpdates(bool v) async {
     if (_autoCheckAppUpdates == v) return;
@@ -8812,6 +8813,7 @@ class ProviderConfig {
 
   static String _defaultBase(String key) {
     final k = key.toLowerCase();
+    if (k == 'vantacode') return 'https://vanta.loc.cc/v1';
     if (k == 'fal') return 'https://queue.fal.run';
     if (k == 'modelscope') return 'https://api-inference.modelscope.cn/v1';
     if (k == 'byteplus') {

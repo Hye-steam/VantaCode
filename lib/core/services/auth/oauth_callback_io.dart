@@ -123,7 +123,7 @@ final class _AndroidOAuthCallback implements OAuthCallback {
 final class _IosOAuthCallback implements OAuthCallback {
   _IosOAuthCallback(Uri authorizationServer)
     : redirectUri = Uri(
-        scheme: 'psyche.kelivo',
+        scheme: 'com.vantacode.ios',
         path: '/oauth/callback/authorize',
       );
 

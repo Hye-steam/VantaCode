@@ -44,7 +44,7 @@ class ThemePalettes {
     id: defaultId,
     light: ColorScheme(
       brightness: Brightness.light,
-      primary: Color(0xFF4D5C92),
+      primary: Color(0xFF2563EB),
       onPrimary: Color(0xFFFFFFFF),
       primaryContainer: Color(0xFFDCE1FF),
       onPrimaryContainer: Color(0xFF03174B),
@@ -69,12 +69,12 @@ class ThemePalettes {
       scrim: Color(0xFF000000),
       inverseSurface: Color(0xFF121213),
       onInverseSurface: Color(0xFFF9F9F9),
-      inversePrimary: Color(0xFF4D5C92),
-      surfaceTint: Color(0xFF4D5C92),
+      inversePrimary: Color(0xFF2563EB),
+      surfaceTint: Color(0xFF2563EB),
     ),
     dark: ColorScheme(
       brightness: Brightness.dark,
-      primary: Color(0xFFB6C4FF),
+      primary: Color(0xFF60A5FA),
       onPrimary: Color(0xFF1D2D61),
       primaryContainer: Color(0xFF354479),
       onPrimaryContainer: Color(0xFFDCE1FF),
@@ -99,8 +99,8 @@ class ThemePalettes {
       scrim: Color(0xFF000000),
       inverseSurface: Color(0xFFF7F7F7),
       onInverseSurface: Color(0xFF202020),
-      inversePrimary: Color(0xFFB6C4FF),
-      surfaceTint: Color(0xFFB6C4FF),
+      inversePrimary: Color(0xFF60A5FA),
+      surfaceTint: Color(0xFF60A5FA),
     ),
   );
 

@@ -496,6 +496,7 @@ class _ProvidersPageState extends State<ProvidersPage> {
   }
 
   List<_Provider> _providers({required AppLocalizations l10n}) => [
+    _p('VantaCode', 'VantaCode', enabled: false, models: 0),
     _p('OpenAI', 'OpenAI', enabled: true, models: 0),
     _p('Gemini', 'Gemini', enabled: true, models: 0),
     _p('STA1N API', 'STA1N API', enabled: false, models: 0),
