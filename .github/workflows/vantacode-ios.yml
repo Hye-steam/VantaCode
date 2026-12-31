@@ -60,16 +60,23 @@ jobs:
       - name: Resolve dependencies
         run: flutter pub get --enforce-lockfile
       - name: Check Dart formatting
-        run: >-
-          dart format --output=none --set-exit-if-changed
-          lib/core/providers/settings_provider.dart
-          lib/core/services/auth/oauth_callback_io.dart
-          lib/features/provider/pages/providers_page.dart
-          lib/features/settings/pages/about_page.dart
-          lib/main.dart
-          lib/theme/palettes.dart
-          test/vantacode/ios_bootstrap_test.dart
-          test/vantacode/provider_preset_visibility_test.dart
+        run: |
+          set -euo pipefail
+          files=(
+            lib/core/providers/settings_provider.dart
+            lib/core/services/auth/oauth_callback_io.dart
+            lib/features/provider/pages/providers_page.dart
+            lib/features/settings/pages/about_page.dart
+            lib/main.dart
+            lib/theme/palettes.dart
+            test/vantacode/ios_bootstrap_test.dart
+            test/vantacode/provider_preset_visibility_test.dart
+          )
+          if ! dart format --output=none --set-exit-if-changed "${files[@]}"; then
+            dart format "${files[@]}"
+            git diff -- "${files[@]}"
+            exit 1
+          fi
       - name: Analyze
         run: dart analyze --fatal-infos lib test
       - name: Test VantaCode integration and provider pages
