@@ -154,6 +154,7 @@ def rewrite_index_html(root, data):
         "data-ver": "version_display", "data-date": "published_date",
         "data-size": "size_mib", "data-file": "asset_name",
         "data-ext": "asset_ext", "data-count": "release_count",
+        "data-bytes": "size_bytes",
         "data-sha": "sha256",
     }
     for key, prod in (data.get("products") or {}).items():
@@ -163,7 +164,7 @@ def rewrite_index_html(root, data):
                 continue
             html = re.sub(
                 r'(<' + r'[^>]*' + attr + r'="' + re.escape(key) + r'"[^>]*>)[^<]*(</)',
-                lambda m, v=str(val): m.group(1) + v + m.group(2), html)
+                lambda m, v=(f"{val:,}" if isinstance(val,int) else str(val)): m.group(1) + v + m.group(2), html)
         if prod.get("url"):
             html = re.sub(
                 r'(<a[^>]*data-dl="' + re.escape(key) + r'"[^>]*href=")[^"]*(")',
